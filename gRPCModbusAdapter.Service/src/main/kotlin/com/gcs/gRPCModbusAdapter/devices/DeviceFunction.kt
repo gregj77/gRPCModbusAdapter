@@ -159,7 +159,7 @@ internal val NativeFunctionQuery = mapOf<DeviceFunction, (ModbusDeviceImpl) -> M
 
 
 internal val NativeCommands = mapOf<DeviceCommand, (ModbusDeviceImpl, Any) -> Mono<Boolean>>(
-    DeviceCommand.UPDATE_WATER_TANK_RULES to { device, data -> executeCmdSetWaterTankRules(device, data as List<String>) } ,
+    DeviceCommand.UPDATE_WATER_TANK_RULES to { device, data -> executeCmdSetWaterTankRules(device, (data as List<*>).map { it.toString() }) } ,
     DeviceCommand.NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE to { device, data -> executeCmdNotifyEnergyBalance(device, data as Int) },
     DeviceCommand.WRITE_WATER_TANK_CFG to { device, data -> executeCmdWriteWaterTankConfig(device, data as ConfigWriteRequest) },
     DeviceCommand.RESET_WATER_TANK_CFG to { device, data -> executeCmdResetWaterTankConfig(device, data as Int) },
@@ -172,8 +172,8 @@ private fun executeCmdNotifyEnergyBalance(sender: ModbusDeviceImpl, energyBalanc
 
 private fun executeCmdSetWaterTankRules(sender: ModbusDeviceImpl, ruleNames: List<String>): Mono<Boolean> {
     val function = sender.functionServices[DeviceCommand.UPDATE_WATER_TANK_RULES.functionServiceName] as UpdateWaterTankRulesFunction
-    val ruleNames = ruleNames.map { RuleType.valueOf(it) }
-    return function.execute(WriteWaterTankRulesArgs(sender.port, sender.deviceId, ruleNames))
+    val rules = ruleNames.map { RuleType.valueOf(it) }
+    return function.execute(WriteWaterTankRulesArgs(sender.port, sender.deviceId, rules))
 }
 
 private fun executeCmdWriteWaterTankConfig(sender: ModbusDeviceImpl, request: ConfigWriteRequest): Mono<Boolean> {

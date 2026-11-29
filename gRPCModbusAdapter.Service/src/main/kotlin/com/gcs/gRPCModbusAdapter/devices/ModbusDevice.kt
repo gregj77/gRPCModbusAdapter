@@ -15,7 +15,7 @@ interface ModbusDevice {
     val commandsProcessed: Int
 
     fun queryDevice(function: DeviceFunction): Mono<DeviceResponse>
-    fun commandDevice(function: DeviceCommand, commandData: Any): Mono<Boolean>
+    fun commandDevice(command: DeviceCommand, commandData: Any): Mono<Boolean>
     fun supportsFunction(functionName: String): Boolean
     fun supportsCommand(functionName: String): Boolean
 }
@@ -60,13 +60,14 @@ class ModbusDeviceImpl(
             return Mono.error(IllegalArgumentException("Function $function is not supported by $name"))
         }
 
-        if (!NativeFunctionQuery.containsKey(function)) {
+        val query = NativeFunctionQuery[function]
+        if (query == null) {
             logger.warn { "FunctionToQuery mapping doesn't contain entry for $function" }
             callCounter.increment()
             return Mono.error(IllegalStateException("Configuration issue - FunctionToQuery doesn't contain $function mapping!"))
         }
 
-        return NativeFunctionQuery[function]!!
+        return query
             .invoke(this)
             .doOnEach { if (it.isOnNext or it.isOnError) callCounter.increment() }
     }
@@ -78,13 +79,14 @@ class ModbusDeviceImpl(
             return Mono.error(IllegalArgumentException("Function $command is not supported by $name"))
         }
 
-        if (!NativeCommands.containsKey(command)) {
+        val commandHandler = NativeCommands[command]
+        if (commandHandler == null) {
             logger.warn { "CommandToHandler mapping doesn't contain entry for $command" }
             callCounter.increment()
             return Mono.error(IllegalStateException("Configuration issue - CommandToHandle doesn't contain $command mapping!"))
         }
 
-        return NativeCommands[command]!!
+        return commandHandler
             .invoke(this, commandData)
             .doOnEach { if (it.isOnNext or it.isOnError) callCounter.increment() }
     }

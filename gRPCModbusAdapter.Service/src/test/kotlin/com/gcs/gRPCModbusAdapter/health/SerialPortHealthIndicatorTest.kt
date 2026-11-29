@@ -25,6 +25,11 @@ internal class SerialPortHealthIndicatorTest {
         Assertions.assertThat(victim.getContributor("com2")).isEqualTo(com2Port)
     }
 
+    @Test
+    fun getContributorReturnsNullForUnknownName() {
+        Assertions.assertThat(victim.getContributor("unknown")).isNull()
+    }
+
     companion object {
         val com1Port = mockk<HealthContributor>()
         val com2Port = mockk<HealthContributor>()

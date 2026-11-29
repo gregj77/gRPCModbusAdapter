@@ -20,9 +20,7 @@ class ModbusServiceAdapter(private val devices: Map<String, ModbusDevice>, priva
     fun subscribeForDeviceData(deviceName: String, functionName: String, interval: Int): Flux<DeviceResponse> {
 
         logger.info { "validating request $deviceName.$functionName ${ if (interval==0) "ONCE" else "every $interval seconds"}..." }
-        val device = if (devices.containsKey(deviceName)) {
-            devices[deviceName]!!
-        } else {
+        val device = devices[deviceName] ?: run {
             logger.warn { "trying to query non-existing device $deviceName" }
             throw IllegalArgumentException("device = $deviceName")
         }
@@ -66,9 +64,7 @@ class ModbusServiceAdapter(private val devices: Map<String, ModbusDevice>, priva
 
     fun writeDeviceCommand(deviceName: String, commandName: String, commandData: Any): Mono<Boolean> {
         logger.info { "validating request $deviceName.$commandName..." }
-        val device = if (devices.containsKey(deviceName)) {
-            devices[deviceName]!!
-        } else {
+        val device = devices[deviceName] ?: run {
             logger.warn { "trying to query non-existing device $deviceName" }
             throw IllegalArgumentException("device = $deviceName")
         }

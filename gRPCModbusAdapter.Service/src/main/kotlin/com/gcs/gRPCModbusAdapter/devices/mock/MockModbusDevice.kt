@@ -46,7 +46,7 @@ class MockModbusDevice(
         }
     }
 
-    override fun commandDevice(function: DeviceCommand, commandData: Any): Mono<Boolean> {
+    override fun commandDevice(command: DeviceCommand, commandData: Any): Mono<Boolean> {
         TODO("Not yet implemented")
     }
 

@@ -66,13 +66,13 @@ class ModbusServiceImpl(private val deviceAdapter: ModbusServiceAdapter) : Modbu
         }
     }
 
-    override fun writeDeviceCommand(request: Command?, responseObserver: StreamObserver<CommandResponse>?) {
-        writeDeviceCommandInternal(request!!).subscribe { (result, fqn, errorMessage) ->
+    override fun writeDeviceCommand(request: Command, responseObserver: StreamObserver<CommandResponse>) {
+        writeDeviceCommandInternal(request).subscribe { (result, fqn, errorMessage) ->
             publishResponse(
                 result,
                 fqn,
                 errorMessage,
-                responseObserver!!
+                responseObserver
             )
         }
     }
@@ -82,14 +82,11 @@ class ModbusServiceImpl(private val deviceAdapter: ModbusServiceAdapter) : Modbu
         val commandName = request.command.name
         val fqn ="${deviceName}.${commandName}"
         return try {
-            val payload: Any = if (request.hasIntPayload()) {
-                request.intPayload
-            } else if (request.hasItems()) {
-                request.items.itemList.map { it }
-            } else if (request.hasConfigWrite()) {
-                ConfigWriteRequest(request.configWrite.paramName, request.configWrite.value)
-            } else {
-                throw IllegalArgumentException("command payload must be either intPayload, items or configWrite")
+            val payload: Any = when (request.payloadCase) {
+                Command.PayloadCase.INTPAYLOAD -> request.intPayload
+                Command.PayloadCase.ITEMS -> request.items.itemList.map { it }
+                Command.PayloadCase.CONFIGWRITE -> ConfigWriteRequest(request.configWrite.paramName, request.configWrite.value)
+                else -> throw IllegalArgumentException("command payload must be either intPayload, items or configWrite")
             }
 
             logger.debug { "received command request for $fqn with payload ${payload.javaClass.name} - validating and executing command..." }

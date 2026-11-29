@@ -15,5 +15,5 @@ class DeviceHealthIndicator(@Qualifier(DeviceHealthContributor) private val heal
         .toMutableList()
         .iterator()
 
-    override fun getContributor(name: String?): ReactiveHealthContributor = healthContributors[name]!!
+    override fun getContributor(name: String?): ReactiveHealthContributor? = healthContributors[name]
 }
