@@ -23,3 +23,34 @@ grpcurl --plaintext -d "{
     ]
   }
 }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+
+# --- Water tank rule masks (separate streams; merge by rule id on the client) ---
+
+# active rules mask (input register 3) - reports isActive only
+grpcurl --plaintext -d "{ \"request\": [{\"deviceName\": \"WaterTank\", \"readRequests\": [{\"functionName\": \"WATER_TANK_ACTIVE_RULES\", \"readIntervalInSeconds\": 30}]}]}" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
+
+# enabled rules mask (input register 6) - reports isEnabled only
+grpcurl --plaintext -d "{ \"request\": [{\"deviceName\": \"WaterTank\", \"readRequests\": [{\"functionName\": \"WATER_TANK_ENABLED_RULES\", \"readIntervalInSeconds\": 30}]}]}" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
+
+# --- Water tank configuration groups (each group is its own JSON stream) ---
+
+grpcurl --plaintext -d "{ \"request\": [{\"deviceName\": \"WaterTank\", \"readRequests\": [{\"functionName\": \"WATER_TANK_MIN_TEMP_CFG\", \"readIntervalInSeconds\": 0}]}]}" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
+
+grpcurl --plaintext -d "{ \"request\": [{\"deviceName\": \"WaterTank\", \"readRequests\": [{\"functionName\": \"WATER_TANK_HIGH_PROD_CFG\", \"readIntervalInSeconds\": 0}]}]}" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
+
+grpcurl --plaintext -d "{ \"request\": [{\"deviceName\": \"WaterTank\", \"readRequests\": [{\"functionName\": \"WATER_TANK_LOW_TEMP_BOOST_CFG\", \"readIntervalInSeconds\": 0}]}]}" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
+
+grpcurl --plaintext -d "{ \"request\": [{\"deviceName\": \"WaterTank\", \"readRequests\": [{\"functionName\": \"WATER_TANK_DISPLAY_CFG\", \"readIntervalInSeconds\": 0}]}]}" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
+
+grpcurl --plaintext -d "{ \"request\": [{\"deviceName\": \"WaterTank\", \"readRequests\": [{\"functionName\": \"WATER_TANK_BOILER_CFG\", \"readIntervalInSeconds\": 0}]}]}" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
+
+# --- Water tank configuration writes (named parameter + typed numeric value) ---
+
+# set MinTemperature trigger to 38 C (register 200, uint8)
+grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"WRITE_WATER_TANK_CFG\", \"configWrite\": {\"paramName\": \"minTempTrigger\", \"value\": 38} }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+
+# set HighProductionYield PV threshold to -750 W (register 212, int16)
+grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"WRITE_WATER_TANK_CFG\", \"configWrite\": {\"paramName\": \"highProdPvThreshold\", \"value\": -750} }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+
+# reset config overrides for MinTemp + HighProductionYield (mask 3); use 65535 to clear all
+grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"RESET_WATER_TANK_CFG\", \"intPayload\": 3 }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand

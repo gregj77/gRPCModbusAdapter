@@ -63,4 +63,32 @@ internal class ByteArrayUtilsKtTest {
         val bytes = byteArrayOf(0x01, 0x02)
         assertThrows<IllegalArgumentException> { bytes.toInt(2) }
     }
+
+    @Test
+    fun `(uint16) can convert valid byte array to unsigned int`() {
+
+        val bytes = byteArrayOf(0xC0.toByte(), 0x03)
+        assertThat(bytes.toUInt16(0)).isEqualTo(0xC003)
+    }
+
+    @Test
+    fun `(uint16) convert valid byte array with negative start index will throw`() {
+
+        val bytes = byteArrayOf(0x01, 0x02)
+        assertThrows<IllegalArgumentException> { bytes.toUInt16(-1) }
+    }
+
+    @Test
+    fun `(uint16) convert of too small byte array with valid start index will throw`() {
+
+        val bytes = byteArrayOf(0x01)
+        assertThrows<IllegalArgumentException> { bytes.toUInt16(0) }
+    }
+
+    @Test
+    fun `(hex) can convert byte array to spaced hex string`() {
+
+        val bytes = byteArrayOf(0x4D, 0x10, 0x00, 0xC8.toByte())
+        assertThat(bytes.toHexString()).isEqualTo("4d 10 00 c8")
+    }
 }

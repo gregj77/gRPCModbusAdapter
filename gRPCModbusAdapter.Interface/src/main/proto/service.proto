@@ -23,11 +23,21 @@ message Command {
   oneof payload {
     int32 intPayload = 3;
     StringList items = 4;
+    ConfigWrite configWrite = 5;
   }
 }
 
 message StringList {
   repeated string item = 1;
+}
+
+// A single configuration parameter write. The parameter is identified by its
+// human readable name (see WaterTankParamRegistry) and the value is carried as
+// a signed 32-bit number; the adapter maps the name to the Modbus register and
+// serializes the value using the register's declared width (uint8/int16/uint16).
+message ConfigWrite {
+  string paramName = 1;
+  int32 value = 2;
 }
 
 message DeviceRequest {
@@ -48,12 +58,21 @@ enum DeviceFunction {
   CURRENT_AMPERAGE_PHASE2 = 9;
   CURRENT_AMPERAGE_PHASE3 = 10;
   WATER_TANK_COMBINED_STATUS = 11;
+  WATER_TANK_ACTIVE_RULES = 12;
+  WATER_TANK_ENABLED_RULES = 13;
+  WATER_TANK_MIN_TEMP_CFG = 14;
+  WATER_TANK_HIGH_PROD_CFG = 15;
+  WATER_TANK_LOW_TEMP_BOOST_CFG = 16;
+  WATER_TANK_DISPLAY_CFG = 17;
+  WATER_TANK_BOILER_CFG = 18;
 }
 
 enum DeviceCommand {
   UNKNOWN_COMMAND = 0;
   UPDATE_WATER_TANK_RULES = 1;
   NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE = 2;
+  WRITE_WATER_TANK_CFG = 3;
+  RESET_WATER_TANK_CFG = 4;
 }
 
 message Request {

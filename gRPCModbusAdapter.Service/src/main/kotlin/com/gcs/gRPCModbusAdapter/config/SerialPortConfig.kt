@@ -32,7 +32,6 @@ data class Ports(val entries: List<SerialPortConfig>)
 @Validated
 @ConfigurationProperties(prefix = "devices")
 data class Devices(val entries: List<DeviceConfig>)
-
 @Validated
 data class SerialPortConfig (
     @NotEmpty
@@ -68,3 +67,4 @@ data class DeviceConfig(
 
     val deviceCommands: Set<DeviceCommand>
 )
+

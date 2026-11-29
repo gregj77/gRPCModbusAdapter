@@ -21,7 +21,7 @@ interface ModbusDevice {
 }
 
 data class DeviceResponse(val deviceName: String, val function: DeviceFunction, val data: String, val dataType: String, val unit: String)
-data class CommandResponse(val deviceName: String, val command: DeviceCommand, val success: Boolean, val message: String?)
+data class ConfigWriteRequest(val paramName: String, val value: Int)
 
 class ModbusDeviceImpl(
     val deviceId: Byte,

@@ -31,12 +31,24 @@ enum class RuleType(val bit: Int) {
     BOILER_CONTROL(0x8000);
 
     companion object {
-        fun fromMask(rulesMask: Int): List<RuleStatus> {
+        fun fromActiveMask(rulesMask: Int): List<RuleStatus> {
             return RuleType.values().map { rule ->
                 RuleStatus(
                     id = rule.bit,
                     name = rule.toString(),
-                    isActive = (rulesMask and rule.bit) != 0
+                    isActive = (rulesMask and rule.bit) != 0,
+                    isEnabled = null
+                )
+            }
+        }
+
+        fun fromEnabledMask(rulesMask: Int): List<RuleStatus> {
+            return RuleType.values().map { rule ->
+                RuleStatus(
+                    id = rule.bit,
+                    name = rule.toString(),
+                    isActive = null,
+                    isEnabled = (rulesMask and rule.bit) != 0
                 )
             }
         }
@@ -47,15 +59,15 @@ enum class RuleType(val bit: Int) {
 data class RuleStatus(
     val id: Int,
     val name: String,
-    val isActive: Boolean
+    val isActive: Boolean?,
+    val isEnabled: Boolean?
 )
 
 @Serializable
 data class WaterTankStatus(
     val top: TankReading,
     val bottom: TankReading,
-    val boiler: BoilerStatus,
-    val rules: List<RuleStatus>
+    val boiler: BoilerStatus
 )
 
 fun Iterable<RuleType>.toMask(): Int {
@@ -69,6 +81,15 @@ fun Iterable<RuleType>.toWaterTankPayload(): ByteArray {
         0x00, 0x00,                   // Rejestr 1001: Wartość 0
         (ruleMask shr 8).toByte(),    // Rejestr 1002: Maska (High Byte)
         (ruleMask and 0xFF).toByte()  // Rejestr 1002: Maska (Low Byte)
+    )
+}
+
+fun Int.toClearConfigPayload(): ByteArray {
+    return byteArrayOf(
+        0x00, 0x02,                   // Rejestr 1000: Wartość 2 (CMD_CLEAR_CONFIG)
+        0x00, 0x00,                   // Rejestr 1001: Wartość 0
+        (this shr 8).toByte(),        // Rejestr 1002: Maska (High Byte)
+        (this and 0xFF).toByte()      // Rejestr 1002: Maska (Low Byte)
     )
 }
 

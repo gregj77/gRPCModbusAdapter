@@ -8,6 +8,6 @@ class ReadWaterTankFunctionArgs(driver: SerialPortDriver, deviceId: Byte): ReadF
         request[2] = 0x0
         request[3] = 0x0
         request[4] = 0x0
-        request[5] = 0x4
+        request[5] = 0x3
     }
 }

@@ -18,11 +18,15 @@ abstract class FunctionArgs(val driver: SerialPortDriver, val deviceId: Byte, va
         onFormatMessage(request)
         onBufferReady?.invoke(request)
 
+        validateMessage(request)
+
+        return request
+    }
+
+    protected open fun validateMessage(request: ByteArray) {
         require(request[1] != 0xff.toByte()) { "Operation type not configured! "}
         require(request[4] != 0xff.toByte()) { "Request data size high-byte not configured! "}
         require(request[5] != 0xff.toByte()) { "Request data size low-byte not configured! "}
-
-        return request
     }
 
     protected abstract fun onFormatMessage(request: ByteArray)

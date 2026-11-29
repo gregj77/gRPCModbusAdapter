@@ -9,33 +9,28 @@ import mu.KotlinLogging
 import org.springframework.stereotype.Service
 import reactor.core.scheduler.Scheduler
 @Service
-class ReadWaterTankStatus(crcService: MessageCRCService, scheduler: Scheduler) : ModbusFunctionBase<ReadWaterTankFunctionArgs, String>(crcService, 13, KotlinLogging.logger{ }, scheduler) {
+class ReadWaterTankStatus(crcService: MessageCRCService, scheduler: Scheduler) : ModbusFunctionBase<ReadWaterTankFunctionArgs, String>(crcService, 11, KotlinLogging.logger{ }, scheduler) {
 
     override val functionName: String
         get() = FunctionName
 
     override fun extractValue(response: ByteArray): String  {
-        // register 1 (16 bits)
+        // register 0 (16 bits)
         val tankTopRaw = readS16(response, 3)
         val tankTopReading = unpackModbusRegister(tankTopRaw)
 
-        // Register 2 (16 bits)
+        // register 1 (16 bits)
         val tankBottomRaw = readS16 (response, 5)
         val tankBottomReading = unpackModbusRegister(tankBottomRaw)
 
-        // Register 3 (16 bits)
+        // register 2 (16 bits)
         val boilerControlStatusRaw = readS16(response, 7)
         val boilerStatus = unpackBoilerData(boilerControlStatusRaw)
-
-        // Register 4 (00 33) -> Your bitmask (51 decimal)
-        val rulesMask = readS16(response, 9)
-        val allRules = RuleType.fromMask(rulesMask)
 
         val result = WaterTankStatus(
             top = tankTopReading,
             bottom = tankBottomReading,
-            boiler = boilerStatus,
-            rules = allRules
+            boiler = boilerStatus
         )
 
         return Json.encodeToString(result)

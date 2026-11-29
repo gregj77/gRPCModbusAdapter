@@ -1,5 +1,6 @@
 package com.gcs.gRPCModbusAdapter.service
 
+import com.gcs.gRPCModbusAdapter.devices.ConfigWriteRequest
 import com.google.protobuf.Timestamp
 import io.grpc.stub.ServerCallStreamObserver
 import io.grpc.stub.StreamObserver
@@ -85,8 +86,10 @@ class ModbusServiceImpl(private val deviceAdapter: ModbusServiceAdapter) : Modbu
                 request.intPayload
             } else if (request.hasItems()) {
                 request.items.itemList.map { it }
+            } else if (request.hasConfigWrite()) {
+                ConfigWriteRequest(request.configWrite.paramName, request.configWrite.value)
             } else {
-                throw IllegalArgumentException("command payload must be either intPayload or items")
+                throw IllegalArgumentException("command payload must be either intPayload, items or configWrite")
             }
 
             logger.debug { "received command request for $fqn with payload ${payload.javaClass.name} - validating and executing command..." }
