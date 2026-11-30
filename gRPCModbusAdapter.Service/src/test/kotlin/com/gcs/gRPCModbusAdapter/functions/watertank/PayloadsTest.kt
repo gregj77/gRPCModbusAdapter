@@ -118,4 +118,68 @@ internal class PayloadsTest {
         assertThat(payload).containsExactly(
             0x00.toByte(), 0x66.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFA.toByte(), 0x24.toByte())
     }
+
+    @Test
+    fun `toBoilerCommandPayload encodes every boiler setpoint`() {
+        assertThat(BoilerSetpoint.REQUEST_25_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
+            0x00.toByte(), 0x19.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+        assertThat(BoilerSetpoint.REQUEST_35_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
+            0x00.toByte(), 0x23.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+        assertThat(BoilerSetpoint.REQUEST_45_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
+            0x00.toByte(), 0x2D.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+        assertThat(BoilerSetpoint.REQUEST_55_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
+            0x00.toByte(), 0x37.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+        assertThat(BoilerSetpoint.REQUEST_65_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
+            0x00.toByte(), 0x41.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+        assertThat(BoilerSetpoint.REQUEST_75_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
+            0x00.toByte(), 0x4B.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
+
+    @Test
+    fun `toBoilerCommandPayload encodes switch off as the off sentinel`() {
+        val payload = BoilerSetpoint.SWITCH_OFF.toBoilerCommandPayload(100)
+
+        assertThat(payload).containsExactly(
+            0x00.toByte(), 0x5A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
+
+    @Test
+    fun `toBoilerCommandPayload uses the external requester id by default`() {
+        val payload = BoilerSetpoint.REQUEST_55_CELSIUS.toBoilerCommandPayload()
+
+        assertThat(payload.copyOfRange(2, 6)).containsExactly(
+            0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
+
+    @Test
+    fun `toBoilerCommandPayload encodes a custom requester id`() {
+        val payload = BoilerSetpoint.REQUEST_55_CELSIUS.toBoilerCommandPayload(200)
+
+        assertThat(payload.copyOfRange(2, 6)).containsExactly(
+            0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0xC8.toByte())
+    }
+
+    @Test
+    fun `toHeatPumpCommandPayload encodes the relay on command`() {
+        val payload = true.toHeatPumpCommandPayload(100)
+
+        assertThat(payload).containsExactly(
+            0x00.toByte(), 0x0A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
+
+    @Test
+    fun `toHeatPumpCommandPayload encodes the relay off command`() {
+        val payload = false.toHeatPumpCommandPayload(100)
+
+        assertThat(payload).containsExactly(
+            0x00.toByte(), 0x0B.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
+
+    @Test
+    fun `toHeatPumpCommandPayload uses the external requester id by default`() {
+        val payload = true.toHeatPumpCommandPayload()
+
+        assertThat(payload.copyOfRange(2, 6)).containsExactly(
+            0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
 }

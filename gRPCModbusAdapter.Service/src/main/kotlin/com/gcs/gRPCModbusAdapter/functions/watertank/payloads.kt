@@ -102,3 +102,56 @@ fun Int.toEnergyBalancePayload(): ByteArray {
         (this and 0xFF).toByte()
     )
 }
+
+/**
+ * Requester id used by external Modbus/gRPC masters. It must not collide with the
+ * built-in rule ids (1, 2, 4, 8, 16, 1<<14, 1<<15), so an id well above that range
+ * is used. Every request built here is keyed by this id.
+ */
+const val EXTERNAL_REQUESTER_ID = 100
+
+private const val CMD_RELAY_CTRL_ON = 10
+private const val CMD_RELAY_CTRL_OFF = 11
+
+/**
+ * Boiler output temperature setpoints accepted by the controller. The temperature is
+ * encoded in the command id itself (see the controller README, "Recipe 2"). [SWITCH_OFF]
+ * uses the off sentinel (90) which cancels the request keyed by the requester id.
+ */
+enum class BoilerSetpoint(val commandId: Int) {
+    REQUEST_25_CELSIUS(25),
+    REQUEST_35_CELSIUS(35),
+    REQUEST_45_CELSIUS(45),
+    REQUEST_55_CELSIUS(55),
+    REQUEST_65_CELSIUS(65),
+    REQUEST_75_CELSIUS(75),
+    SWITCH_OFF(90)
+}
+
+/**
+ * Builds the 3-register command block (registers 1000-1002) that requests a boiler
+ * temperature: register 1000 = command id, registers 1001-1002 = 32-bit requester id.
+ */
+fun BoilerSetpoint.toBoilerCommandPayload(requesterId: Int = EXTERNAL_REQUESTER_ID): ByteArray {
+    return commandBlock(commandId, requesterId)
+}
+
+/**
+ * Builds the 3-register command block (registers 1000-1002) that directly controls the
+ * heat-pump relay: true requests the relay on (command 10), false requests it off
+ * (command 11); registers 1001-1002 carry the 32-bit requester id.
+ */
+fun Boolean.toHeatPumpCommandPayload(requesterId: Int = EXTERNAL_REQUESTER_ID): ByteArray {
+    return commandBlock(if (this) CMD_RELAY_CTRL_ON else CMD_RELAY_CTRL_OFF, requesterId)
+}
+
+private fun commandBlock(commandId: Int, requesterId: Int): ByteArray {
+    return byteArrayOf(
+        (commandId shr 8).toByte(),    // Register 1000: command id (high byte)
+        (commandId and 0xFF).toByte(), // Register 1000: command id (low byte)
+        (requesterId shr 24).toByte(), // Register 1001: requester id (high word)
+        (requesterId shr 16).toByte(),
+        (requesterId shr 8).toByte(),  // Register 1002: requester id (low word)
+        (requesterId and 0xFF).toByte()
+    )
+}

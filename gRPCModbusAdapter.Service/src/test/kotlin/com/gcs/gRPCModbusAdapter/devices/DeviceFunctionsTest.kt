@@ -1,6 +1,8 @@
 package com.gcs.gRPCModbusAdapter.devices
 
 import com.gcs.gRPCModbusAdapter.functions.ModbusFunction
+import com.gcs.gRPCModbusAdapter.functions.ControlWaterTemperatureFunction
+import com.gcs.gRPCModbusAdapter.functions.HeatPumpOverrideFunction
 import com.gcs.gRPCModbusAdapter.functions.NotifyWaterTankWithEnergyBalanceFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadActiveRulesFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadBoilerControlConfigFunction
@@ -26,9 +28,12 @@ import com.gcs.gRPCModbusAdapter.functions.args.ReadInputRegisterFunctionArgs
 import com.gcs.gRPCModbusAdapter.functions.args.ReadTotalPowerFunctionArgs
 import com.gcs.gRPCModbusAdapter.functions.args.ReadWaterTankFunctionArgs
 import com.gcs.gRPCModbusAdapter.functions.args.WriteClearConfigRuleArgs
+import com.gcs.gRPCModbusAdapter.functions.args.WriteBoilerCommandArgs
 import com.gcs.gRPCModbusAdapter.functions.args.WriteEnergyBalanceRuleArgs
+import com.gcs.gRPCModbusAdapter.functions.args.WriteHeatPumpCommandArgs
 import com.gcs.gRPCModbusAdapter.functions.args.WriteSingleRegisterFunctionArgs
 import com.gcs.gRPCModbusAdapter.functions.args.WriteWaterTankRulesArgs
+import com.gcs.gRPCModbusAdapter.functions.watertank.BoilerSetpoint
 import io.mockk.Matcher
 import io.mockk.every
 import io.mockk.mockk
@@ -296,6 +301,63 @@ internal class DeviceFunctionsTest {
         assertThat(argsSlot.captured.toMessage().copyOfRange(0, 13)).containsExactly(
             0x4D.toByte(), 0x10.toByte(), 0x03.toByte(), 0xE8.toByte(), 0x00.toByte(), 0x03.toByte(), 0x06.toByte(),
             0x00.toByte(), 0x66.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFA.toByte(), 0x24.toByte())
+    }
+
+    @Test
+    fun commandControlWaterTemperatureBuildsBoilerCommandBlock() {
+        val boilerFunction = mockk<ControlWaterTemperatureFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(ControlWaterTemperatureFunction.FunctionName to boilerFunction)
+        val argsSlot = slot<WriteBoilerCommandArgs>()
+        every { boilerFunction.execute(capture(argsSlot)) } returns Mono.just(true)
+
+        val result = NativeCommands[DeviceCommand.CONTROL_WATER_TEMPERATURE]!!.invoke(modbusDevice!!, BoilerSetpoint.REQUEST_55_CELSIUS).block()
+
+        assertThat(result).isTrue
+        assertThat(argsSlot.captured.toMessage().copyOfRange(0, 13)).containsExactly(
+            0x4D.toByte(), 0x10.toByte(), 0x03.toByte(), 0xE8.toByte(), 0x00.toByte(), 0x03.toByte(), 0x06.toByte(),
+            0x00.toByte(), 0x37.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
+
+    @Test
+    fun commandControlWaterTemperatureSwitchOffBuildsOffCommandBlock() {
+        val boilerFunction = mockk<ControlWaterTemperatureFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(ControlWaterTemperatureFunction.FunctionName to boilerFunction)
+        val argsSlot = slot<WriteBoilerCommandArgs>()
+        every { boilerFunction.execute(capture(argsSlot)) } returns Mono.just(true)
+
+        val result = NativeCommands[DeviceCommand.CONTROL_WATER_TEMPERATURE]!!.invoke(modbusDevice!!, BoilerSetpoint.SWITCH_OFF).block()
+
+        assertThat(result).isTrue
+        assertThat(argsSlot.captured.toMessage().copyOfRange(7, 13)).containsExactly(
+            0x00.toByte(), 0x5A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
+
+    @Test
+    fun commandHeatPumpOverrideBuildsRelayOnCommandBlock() {
+        val heatPumpFunction = mockk<HeatPumpOverrideFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(HeatPumpOverrideFunction.FunctionName to heatPumpFunction)
+        val argsSlot = slot<WriteHeatPumpCommandArgs>()
+        every { heatPumpFunction.execute(capture(argsSlot)) } returns Mono.just(true)
+
+        val result = NativeCommands[DeviceCommand.HEAT_PUMP_OVERRIDE]!!.invoke(modbusDevice!!, true).block()
+
+        assertThat(result).isTrue
+        assertThat(argsSlot.captured.toMessage().copyOfRange(7, 13)).containsExactly(
+            0x00.toByte(), 0x0A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
+    }
+
+    @Test
+    fun commandHeatPumpOverrideBuildsRelayOffCommandBlock() {
+        val heatPumpFunction = mockk<HeatPumpOverrideFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(HeatPumpOverrideFunction.FunctionName to heatPumpFunction)
+        val argsSlot = slot<WriteHeatPumpCommandArgs>()
+        every { heatPumpFunction.execute(capture(argsSlot)) } returns Mono.just(true)
+
+        val result = NativeCommands[DeviceCommand.HEAT_PUMP_OVERRIDE]!!.invoke(modbusDevice!!, false).block()
+
+        assertThat(result).isTrue
+        assertThat(argsSlot.captured.toMessage().copyOfRange(7, 13)).containsExactly(
+            0x00.toByte(), 0x0B.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
     }
 
     @Test

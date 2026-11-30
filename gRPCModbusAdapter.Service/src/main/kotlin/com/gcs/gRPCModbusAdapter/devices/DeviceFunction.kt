@@ -2,6 +2,7 @@ package com.gcs.gRPCModbusAdapter.devices
 
 import com.gcs.gRPCModbusAdapter.functions.*
 import com.gcs.gRPCModbusAdapter.functions.args.*
+import com.gcs.gRPCModbusAdapter.functions.watertank.BoilerSetpoint
 import com.gcs.gRPCModbusAdapter.functions.watertank.RuleType
 import com.gcs.gRPCModbusAdapter.functions.watertank.WaterTankParamRegistry
 import reactor.core.publisher.Mono
@@ -33,6 +34,8 @@ enum class DeviceCommand(val commandName: String, val registerId: RegisterId, va
     NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE("notifyWaterTankWithEnergyBalance", RegisterId.WATER_TANK_CMD_CONTROL, NotifyWaterTankWithEnergyBalanceFunction.FunctionName),
     WRITE_WATER_TANK_CFG("writeWaterTankConfig", RegisterId.MIN_TEMP_TRIGGER, WriteWaterTankConfigFunction.FunctionName),
     RESET_WATER_TANK_CFG("resetWaterTankConfig", RegisterId.WATER_TANK_CMD_CONTROL, ResetWaterTankConfigFunction.FunctionName),
+    CONTROL_WATER_TEMPERATURE("controlWaterTemperature", RegisterId.WATER_TANK_CMD_CONTROL, ControlWaterTemperatureFunction.FunctionName),
+    HEAT_PUMP_OVERRIDE("heatPumpOverride", RegisterId.WATER_TANK_CMD_CONTROL, HeatPumpOverrideFunction.FunctionName),
 }
 
 private fun queryTotalPower(sender: ModbusDeviceImpl) : Mono<DeviceResponse> {
@@ -163,6 +166,8 @@ internal val NativeCommands = mapOf<DeviceCommand, (ModbusDeviceImpl, Any) -> Mo
     DeviceCommand.NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE to { device, data -> executeCmdNotifyEnergyBalance(device, data as Int) },
     DeviceCommand.WRITE_WATER_TANK_CFG to { device, data -> executeCmdWriteWaterTankConfig(device, data as ConfigWriteRequest) },
     DeviceCommand.RESET_WATER_TANK_CFG to { device, data -> executeCmdResetWaterTankConfig(device, data as Int) },
+    DeviceCommand.CONTROL_WATER_TEMPERATURE to { device, data -> executeCmdControlWaterTemperature(device, data as BoilerSetpoint) },
+    DeviceCommand.HEAT_PUMP_OVERRIDE to { device, data -> executeCmdHeatPumpOverride(device, data as Boolean) },
 )
 
 private fun executeCmdNotifyEnergyBalance(sender: ModbusDeviceImpl, energyBalance: Int): Mono<Boolean> {
@@ -185,4 +190,14 @@ private fun executeCmdWriteWaterTankConfig(sender: ModbusDeviceImpl, request: Co
 private fun executeCmdResetWaterTankConfig(sender: ModbusDeviceImpl, rulesMask: Int): Mono<Boolean> {
     val function = sender.functionServices[DeviceCommand.RESET_WATER_TANK_CFG.functionServiceName] as ResetWaterTankConfigFunction
     return function.execute(WriteClearConfigRuleArgs(sender.port, sender.deviceId, rulesMask))
+}
+
+private fun executeCmdControlWaterTemperature(sender: ModbusDeviceImpl, setpoint: BoilerSetpoint): Mono<Boolean> {
+    val function = sender.functionServices[DeviceCommand.CONTROL_WATER_TEMPERATURE.functionServiceName] as ControlWaterTemperatureFunction
+    return function.execute(WriteBoilerCommandArgs(sender.port, sender.deviceId, setpoint))
+}
+
+private fun executeCmdHeatPumpOverride(sender: ModbusDeviceImpl, enabled: Boolean): Mono<Boolean> {
+    val function = sender.functionServices[DeviceCommand.HEAT_PUMP_OVERRIDE.functionServiceName] as HeatPumpOverrideFunction
+    return function.execute(WriteHeatPumpCommandArgs(sender.port, sender.deviceId, enabled))
 }

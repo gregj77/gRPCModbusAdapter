@@ -119,6 +119,73 @@ func (DeviceFunction) EnumDescriptor() ([]byte, []int) {
 	return file_service_proto_rawDescGZIP(), []int{0}
 }
 
+// Boiler output temperature setpoint. The controller only accepts a fixed set of
+// setpoints (there is no 30/40/50/60/70 C); SWITCH_OFF cancels the request made
+// with the same requester id (it does NOT mean 90 C).
+type BoilerSetpoint int32
+
+const (
+	BoilerSetpoint_UNKNOWN_SETPOINT   BoilerSetpoint = 0
+	BoilerSetpoint_REQUEST_25_CELSIUS BoilerSetpoint = 1
+	BoilerSetpoint_REQUEST_35_CELSIUS BoilerSetpoint = 2
+	BoilerSetpoint_REQUEST_45_CELSIUS BoilerSetpoint = 3
+	BoilerSetpoint_REQUEST_55_CELSIUS BoilerSetpoint = 4
+	BoilerSetpoint_REQUEST_65_CELSIUS BoilerSetpoint = 5
+	BoilerSetpoint_REQUEST_75_CELSIUS BoilerSetpoint = 6
+	BoilerSetpoint_SWITCH_OFF         BoilerSetpoint = 7
+)
+
+// Enum value maps for BoilerSetpoint.
+var (
+	BoilerSetpoint_name = map[int32]string{
+		0: "UNKNOWN_SETPOINT",
+		1: "REQUEST_25_CELSIUS",
+		2: "REQUEST_35_CELSIUS",
+		3: "REQUEST_45_CELSIUS",
+		4: "REQUEST_55_CELSIUS",
+		5: "REQUEST_65_CELSIUS",
+		6: "REQUEST_75_CELSIUS",
+		7: "SWITCH_OFF",
+	}
+	BoilerSetpoint_value = map[string]int32{
+		"UNKNOWN_SETPOINT":   0,
+		"REQUEST_25_CELSIUS": 1,
+		"REQUEST_35_CELSIUS": 2,
+		"REQUEST_45_CELSIUS": 3,
+		"REQUEST_55_CELSIUS": 4,
+		"REQUEST_65_CELSIUS": 5,
+		"REQUEST_75_CELSIUS": 6,
+		"SWITCH_OFF":         7,
+	}
+)
+
+func (x BoilerSetpoint) Enum() *BoilerSetpoint {
+	p := new(BoilerSetpoint)
+	*p = x
+	return p
+}
+
+func (x BoilerSetpoint) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BoilerSetpoint) Descriptor() protoreflect.EnumDescriptor {
+	return file_service_proto_enumTypes[1].Descriptor()
+}
+
+func (BoilerSetpoint) Type() protoreflect.EnumType {
+	return &file_service_proto_enumTypes[1]
+}
+
+func (x BoilerSetpoint) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use BoilerSetpoint.Descriptor instead.
+func (BoilerSetpoint) EnumDescriptor() ([]byte, []int) {
+	return file_service_proto_rawDescGZIP(), []int{1}
+}
+
 type DeviceCommand int32
 
 const (
@@ -127,6 +194,8 @@ const (
 	DeviceCommand_NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE DeviceCommand = 2
 	DeviceCommand_WRITE_WATER_TANK_CFG                  DeviceCommand = 3
 	DeviceCommand_RESET_WATER_TANK_CFG                  DeviceCommand = 4
+	DeviceCommand_CONTROL_WATER_TEMPERATURE             DeviceCommand = 5
+	DeviceCommand_HEAT_PUMP_OVERRIDE                    DeviceCommand = 6
 )
 
 // Enum value maps for DeviceCommand.
@@ -137,6 +206,8 @@ var (
 		2: "NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE",
 		3: "WRITE_WATER_TANK_CFG",
 		4: "RESET_WATER_TANK_CFG",
+		5: "CONTROL_WATER_TEMPERATURE",
+		6: "HEAT_PUMP_OVERRIDE",
 	}
 	DeviceCommand_value = map[string]int32{
 		"UNKNOWN_COMMAND":                       0,
@@ -144,6 +215,8 @@ var (
 		"NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE": 2,
 		"WRITE_WATER_TANK_CFG":                  3,
 		"RESET_WATER_TANK_CFG":                  4,
+		"CONTROL_WATER_TEMPERATURE":             5,
+		"HEAT_PUMP_OVERRIDE":                    6,
 	}
 )
 
@@ -158,11 +231,11 @@ func (x DeviceCommand) String() string {
 }
 
 func (DeviceCommand) Descriptor() protoreflect.EnumDescriptor {
-	return file_service_proto_enumTypes[1].Descriptor()
+	return file_service_proto_enumTypes[2].Descriptor()
 }
 
 func (DeviceCommand) Type() protoreflect.EnumType {
-	return &file_service_proto_enumTypes[1]
+	return &file_service_proto_enumTypes[2]
 }
 
 func (x DeviceCommand) Number() protoreflect.EnumNumber {
@@ -171,7 +244,7 @@ func (x DeviceCommand) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DeviceCommand.Descriptor instead.
 func (DeviceCommand) EnumDescriptor() ([]byte, []int) {
-	return file_service_proto_rawDescGZIP(), []int{1}
+	return file_service_proto_rawDescGZIP(), []int{2}
 }
 
 type Query struct {
@@ -227,6 +300,8 @@ type Command struct {
 	//	*Command_IntPayload
 	//	*Command_Items
 	//	*Command_ConfigWrite
+	//	*Command_BoilerSetpoint
+	//	*Command_BoolPayload
 	Payload       isCommand_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -310,6 +385,24 @@ func (x *Command) GetConfigWrite() *ConfigWrite {
 	return nil
 }
 
+func (x *Command) GetBoilerSetpoint() BoilerSetpoint {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_BoilerSetpoint); ok {
+			return x.BoilerSetpoint
+		}
+	}
+	return BoilerSetpoint_UNKNOWN_SETPOINT
+}
+
+func (x *Command) GetBoolPayload() bool {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_BoolPayload); ok {
+			return x.BoolPayload
+		}
+	}
+	return false
+}
+
 type isCommand_Payload interface {
 	isCommand_Payload()
 }
@@ -326,11 +419,25 @@ type Command_ConfigWrite struct {
 	ConfigWrite *ConfigWrite `protobuf:"bytes,5,opt,name=configWrite,proto3,oneof"`
 }
 
+type Command_BoilerSetpoint struct {
+	// Boiler output temperature setpoint, used with CONTROL_WATER_TEMPERATURE.
+	BoilerSetpoint BoilerSetpoint `protobuf:"varint,6,opt,name=boilerSetpoint,proto3,enum=com.gcs.gRPCModbusAdapter.service.BoilerSetpoint,oneof"`
+}
+
+type Command_BoolPayload struct {
+	// Boolean on/off payload, used with HEAT_PUMP_OVERRIDE (true = on, false = off).
+	BoolPayload bool `protobuf:"varint,7,opt,name=boolPayload,proto3,oneof"`
+}
+
 func (*Command_IntPayload) isCommand_Payload() {}
 
 func (*Command_Items) isCommand_Payload() {}
 
 func (*Command_ConfigWrite) isCommand_Payload() {}
+
+func (*Command_BoilerSetpoint) isCommand_Payload() {}
+
+func (*Command_BoolPayload) isCommand_Payload() {}
 
 type StringList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -686,7 +793,7 @@ const file_service_proto_rawDesc = "" +
 	"\n" +
 	"\rservice.proto\x12!com.gcs.gRPCModbusAdapter.service\x1a\x1fgoogle/protobuf/timestamp.proto\"S\n" +
 	"\x05Query\x12J\n" +
-	"\arequest\x18\x01 \x03(\v20.com.gcs.gRPCModbusAdapter.service.DeviceRequestR\arequest\"\xbd\x02\n" +
+	"\arequest\x18\x01 \x03(\v20.com.gcs.gRPCModbusAdapter.service.DeviceRequestR\arequest\"\xbe\x03\n" +
 	"\aCommand\x12\x1e\n" +
 	"\n" +
 	"deviceName\x18\x01 \x01(\tR\n" +
@@ -696,7 +803,9 @@ const file_service_proto_rawDesc = "" +
 	"intPayload\x18\x03 \x01(\x05H\x00R\n" +
 	"intPayload\x12E\n" +
 	"\x05items\x18\x04 \x01(\v2-.com.gcs.gRPCModbusAdapter.service.StringListH\x00R\x05items\x12R\n" +
-	"\vconfigWrite\x18\x05 \x01(\v2..com.gcs.gRPCModbusAdapter.service.ConfigWriteH\x00R\vconfigWriteB\t\n" +
+	"\vconfigWrite\x18\x05 \x01(\v2..com.gcs.gRPCModbusAdapter.service.ConfigWriteH\x00R\vconfigWrite\x12[\n" +
+	"\x0eboilerSetpoint\x18\x06 \x01(\x0e21.com.gcs.gRPCModbusAdapter.service.BoilerSetpointH\x00R\x0eboilerSetpoint\x12\"\n" +
+	"\vboolPayload\x18\a \x01(\bH\x00R\vboolPayloadB\t\n" +
 	"\apayload\" \n" +
 	"\n" +
 	"StringList\x12\x12\n" +
@@ -749,13 +858,25 @@ const file_service_proto_rawDesc = "" +
 	"\x18WATER_TANK_HIGH_PROD_CFG\x10\x0f\x12!\n" +
 	"\x1dWATER_TANK_LOW_TEMP_BOOST_CFG\x10\x10\x12\x1a\n" +
 	"\x16WATER_TANK_DISPLAY_CFG\x10\x11\x12\x19\n" +
-	"\x15WATER_TANK_BOILER_CFG\x10\x12*\xa0\x01\n" +
+	"\x15WATER_TANK_BOILER_CFG\x10\x12*\xc6\x01\n" +
+	"\x0eBoilerSetpoint\x12\x14\n" +
+	"\x10UNKNOWN_SETPOINT\x10\x00\x12\x16\n" +
+	"\x12REQUEST_25_CELSIUS\x10\x01\x12\x16\n" +
+	"\x12REQUEST_35_CELSIUS\x10\x02\x12\x16\n" +
+	"\x12REQUEST_45_CELSIUS\x10\x03\x12\x16\n" +
+	"\x12REQUEST_55_CELSIUS\x10\x04\x12\x16\n" +
+	"\x12REQUEST_65_CELSIUS\x10\x05\x12\x16\n" +
+	"\x12REQUEST_75_CELSIUS\x10\x06\x12\x0e\n" +
+	"\n" +
+	"SWITCH_OFF\x10\a*\xd7\x01\n" +
 	"\rDeviceCommand\x12\x13\n" +
 	"\x0fUNKNOWN_COMMAND\x10\x00\x12\x1b\n" +
 	"\x17UPDATE_WATER_TANK_RULES\x10\x01\x12)\n" +
 	"%NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE\x10\x02\x12\x18\n" +
 	"\x14WRITE_WATER_TANK_CFG\x10\x03\x12\x18\n" +
-	"\x14RESET_WATER_TANK_CFG\x10\x042\x82\x02\n" +
+	"\x14RESET_WATER_TANK_CFG\x10\x04\x12\x1d\n" +
+	"\x19CONTROL_WATER_TEMPERATURE\x10\x05\x12\x16\n" +
+	"\x12HEAT_PUMP_OVERRIDE\x10\x062\x82\x02\n" +
 	"\x13ModbusDeviceService\x12s\n" +
 	"\x16subscribeForDeviceData\x12(.com.gcs.gRPCModbusAdapter.service.Query\x1a+.com.gcs.gRPCModbusAdapter.service.Response\"\x000\x01\x12v\n" +
 	"\x12writeDeviceCommand\x12*.com.gcs.gRPCModbusAdapter.service.Command\x1a2.com.gcs.gRPCModbusAdapter.service.CommandResponse\"\x00B\x82\x01\n" +
@@ -773,40 +894,42 @@ func file_service_proto_rawDescGZIP() []byte {
 	return file_service_proto_rawDescData
 }
 
-var file_service_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_service_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_service_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_service_proto_goTypes = []any{
 	(DeviceFunction)(0),           // 0: com.gcs.gRPCModbusAdapter.service.DeviceFunction
-	(DeviceCommand)(0),            // 1: com.gcs.gRPCModbusAdapter.service.DeviceCommand
-	(*Query)(nil),                 // 2: com.gcs.gRPCModbusAdapter.service.Query
-	(*Command)(nil),               // 3: com.gcs.gRPCModbusAdapter.service.Command
-	(*StringList)(nil),            // 4: com.gcs.gRPCModbusAdapter.service.StringList
-	(*ConfigWrite)(nil),           // 5: com.gcs.gRPCModbusAdapter.service.ConfigWrite
-	(*DeviceRequest)(nil),         // 6: com.gcs.gRPCModbusAdapter.service.DeviceRequest
-	(*Request)(nil),               // 7: com.gcs.gRPCModbusAdapter.service.Request
-	(*Response)(nil),              // 8: com.gcs.gRPCModbusAdapter.service.Response
-	(*CommandResponse)(nil),       // 9: com.gcs.gRPCModbusAdapter.service.CommandResponse
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(BoilerSetpoint)(0),           // 1: com.gcs.gRPCModbusAdapter.service.BoilerSetpoint
+	(DeviceCommand)(0),            // 2: com.gcs.gRPCModbusAdapter.service.DeviceCommand
+	(*Query)(nil),                 // 3: com.gcs.gRPCModbusAdapter.service.Query
+	(*Command)(nil),               // 4: com.gcs.gRPCModbusAdapter.service.Command
+	(*StringList)(nil),            // 5: com.gcs.gRPCModbusAdapter.service.StringList
+	(*ConfigWrite)(nil),           // 6: com.gcs.gRPCModbusAdapter.service.ConfigWrite
+	(*DeviceRequest)(nil),         // 7: com.gcs.gRPCModbusAdapter.service.DeviceRequest
+	(*Request)(nil),               // 8: com.gcs.gRPCModbusAdapter.service.Request
+	(*Response)(nil),              // 9: com.gcs.gRPCModbusAdapter.service.Response
+	(*CommandResponse)(nil),       // 10: com.gcs.gRPCModbusAdapter.service.CommandResponse
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
 }
 var file_service_proto_depIdxs = []int32{
-	6,  // 0: com.gcs.gRPCModbusAdapter.service.Query.request:type_name -> com.gcs.gRPCModbusAdapter.service.DeviceRequest
-	1,  // 1: com.gcs.gRPCModbusAdapter.service.Command.command:type_name -> com.gcs.gRPCModbusAdapter.service.DeviceCommand
-	4,  // 2: com.gcs.gRPCModbusAdapter.service.Command.items:type_name -> com.gcs.gRPCModbusAdapter.service.StringList
-	5,  // 3: com.gcs.gRPCModbusAdapter.service.Command.configWrite:type_name -> com.gcs.gRPCModbusAdapter.service.ConfigWrite
-	7,  // 4: com.gcs.gRPCModbusAdapter.service.DeviceRequest.readRequests:type_name -> com.gcs.gRPCModbusAdapter.service.Request
-	0,  // 5: com.gcs.gRPCModbusAdapter.service.Request.functionName:type_name -> com.gcs.gRPCModbusAdapter.service.DeviceFunction
-	10, // 6: com.gcs.gRPCModbusAdapter.service.Response.time:type_name -> google.protobuf.Timestamp
-	0,  // 7: com.gcs.gRPCModbusAdapter.service.Response.functionName:type_name -> com.gcs.gRPCModbusAdapter.service.DeviceFunction
-	10, // 8: com.gcs.gRPCModbusAdapter.service.CommandResponse.time:type_name -> google.protobuf.Timestamp
-	2,  // 9: com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData:input_type -> com.gcs.gRPCModbusAdapter.service.Query
-	3,  // 10: com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand:input_type -> com.gcs.gRPCModbusAdapter.service.Command
-	8,  // 11: com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData:output_type -> com.gcs.gRPCModbusAdapter.service.Response
-	9,  // 12: com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand:output_type -> com.gcs.gRPCModbusAdapter.service.CommandResponse
-	11, // [11:13] is the sub-list for method output_type
-	9,  // [9:11] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	7,  // 0: com.gcs.gRPCModbusAdapter.service.Query.request:type_name -> com.gcs.gRPCModbusAdapter.service.DeviceRequest
+	2,  // 1: com.gcs.gRPCModbusAdapter.service.Command.command:type_name -> com.gcs.gRPCModbusAdapter.service.DeviceCommand
+	5,  // 2: com.gcs.gRPCModbusAdapter.service.Command.items:type_name -> com.gcs.gRPCModbusAdapter.service.StringList
+	6,  // 3: com.gcs.gRPCModbusAdapter.service.Command.configWrite:type_name -> com.gcs.gRPCModbusAdapter.service.ConfigWrite
+	1,  // 4: com.gcs.gRPCModbusAdapter.service.Command.boilerSetpoint:type_name -> com.gcs.gRPCModbusAdapter.service.BoilerSetpoint
+	8,  // 5: com.gcs.gRPCModbusAdapter.service.DeviceRequest.readRequests:type_name -> com.gcs.gRPCModbusAdapter.service.Request
+	0,  // 6: com.gcs.gRPCModbusAdapter.service.Request.functionName:type_name -> com.gcs.gRPCModbusAdapter.service.DeviceFunction
+	11, // 7: com.gcs.gRPCModbusAdapter.service.Response.time:type_name -> google.protobuf.Timestamp
+	0,  // 8: com.gcs.gRPCModbusAdapter.service.Response.functionName:type_name -> com.gcs.gRPCModbusAdapter.service.DeviceFunction
+	11, // 9: com.gcs.gRPCModbusAdapter.service.CommandResponse.time:type_name -> google.protobuf.Timestamp
+	3,  // 10: com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData:input_type -> com.gcs.gRPCModbusAdapter.service.Query
+	4,  // 11: com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand:input_type -> com.gcs.gRPCModbusAdapter.service.Command
+	9,  // 12: com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData:output_type -> com.gcs.gRPCModbusAdapter.service.Response
+	10, // 13: com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand:output_type -> com.gcs.gRPCModbusAdapter.service.CommandResponse
+	12, // [12:14] is the sub-list for method output_type
+	10, // [10:12] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_service_proto_init() }
@@ -818,6 +941,8 @@ func file_service_proto_init() {
 		(*Command_IntPayload)(nil),
 		(*Command_Items)(nil),
 		(*Command_ConfigWrite)(nil),
+		(*Command_BoilerSetpoint)(nil),
+		(*Command_BoolPayload)(nil),
 	}
 	file_service_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
@@ -825,7 +950,7 @@ func file_service_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_service_proto_rawDesc), len(file_service_proto_rawDesc)),
-			NumEnums:      2,
+			NumEnums:      3,
 			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,

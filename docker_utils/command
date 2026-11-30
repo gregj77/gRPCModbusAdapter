@@ -54,3 +54,19 @@ grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"WRITE_WA
 
 # reset config overrides for MinTemp + HighProductionYield (mask 3); use 65535 to clear all
 grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"RESET_WATER_TANK_CFG\", \"intPayload\": 3 }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+
+# --- Water tank direct control (controller recipes 2 and 4) ---
+
+# request boiler 55 C (the adapter uses a fixed requester id of 100)
+grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"CONTROL_WATER_TEMPERATURE\", \"boilerSetpoint\": \"REQUEST_55_CELSIUS\" }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+
+# other setpoints: REQUEST_25_CELSIUS, REQUEST_35_CELSIUS, REQUEST_45_CELSIUS, REQUEST_65_CELSIUS, REQUEST_75_CELSIUS
+
+# switch the boiler off (cancels the request with the same requester id)
+grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"CONTROL_WATER_TEMPERATURE\", \"boilerSetpoint\": \"SWITCH_OFF\" }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+
+# turn the heat pump on
+grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"HEAT_PUMP_OVERRIDE\", \"boolPayload\": true }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+
+# turn the heat pump off
+grpcurl --plaintext -d "{ \"deviceName\": \"WaterTank\", \"command\": \"HEAT_PUMP_OVERRIDE\", \"boolPayload\": false }" 192.168.0.20:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand

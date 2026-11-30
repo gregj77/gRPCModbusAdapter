@@ -24,6 +24,10 @@ message Command {
     int32 intPayload = 3;
     StringList items = 4;
     ConfigWrite configWrite = 5;
+    // Boiler output temperature setpoint, used with CONTROL_WATER_TEMPERATURE.
+    BoilerSetpoint boilerSetpoint = 6;
+    // Boolean on/off payload, used with HEAT_PUMP_OVERRIDE (true = on, false = off).
+    bool boolPayload = 7;
   }
 }
 
@@ -67,12 +71,28 @@ enum DeviceFunction {
   WATER_TANK_BOILER_CFG = 18;
 }
 
+// Boiler output temperature setpoint. The controller only accepts a fixed set of
+// setpoints (there is no 30/40/50/60/70 C); SWITCH_OFF cancels the request made
+// with the same requester id (it does NOT mean 90 C).
+enum BoilerSetpoint {
+  UNKNOWN_SETPOINT = 0;
+  REQUEST_25_CELSIUS = 1;
+  REQUEST_35_CELSIUS = 2;
+  REQUEST_45_CELSIUS = 3;
+  REQUEST_55_CELSIUS = 4;
+  REQUEST_65_CELSIUS = 5;
+  REQUEST_75_CELSIUS = 6;
+  SWITCH_OFF = 7;
+}
+
 enum DeviceCommand {
   UNKNOWN_COMMAND = 0;
   UPDATE_WATER_TANK_RULES = 1;
   NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE = 2;
   WRITE_WATER_TANK_CFG = 3;
   RESET_WATER_TANK_CFG = 4;
+  CONTROL_WATER_TEMPERATURE = 5;
+  HEAT_PUMP_OVERRIDE = 6;
 }
 
 message Request {
