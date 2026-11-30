@@ -9,9 +9,15 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
+    permissions:
+      contents: write        # required to push the Go SDK version tags
 
     steps:
-    - uses: actions/checkout@v2
+    - name: Check out
+      uses: actions/checkout@v4
+      with:
+        # tag the PR head commit (so the tag survives after the PR closes); otherwise the pushed commit
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
     - name: Set up JDK 17
       uses: actions/setup-java@v4
       with:
@@ -46,6 +52,33 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         REPOSITORY_TOKEN: ${{ secrets.REPOSITORY_TOKEN }}
+
+    # --- Go client SDK version tags -----------------------------------------
+    # The Go module lives in the grpc2modbus-sdk-go/ subdirectory, so its tags
+    # MUST be prefixed with that path: grpc2modbus-sdk-go/vX.Y.Z
+    - name: Tag Go SDK (release)
+      if: github.ref == 'refs/heads/main'
+      run: |
+        TAG="grpc2modbus-sdk-go/v1.0.${GITHUB_RUN_NUMBER}"
+        if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+          echo "tag ${TAG} already exists - skipping"
+        else
+          git tag "${TAG}"
+          git push origin "refs/tags/${TAG}"
+          echo "pushed ${TAG}"
+        fi
+
+    - name: Tag Go SDK (pre-release)
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      run: |
+        TAG="grpc2modbus-sdk-go/v1.1.${GITHUB_RUN_NUMBER}-rc.1"
+        if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+          echo "tag ${TAG} already exists - skipping"
+        else
+          git tag "${TAG}"
+          git push origin "refs/tags/${TAG}"
+          echo "pushed ${TAG}"
+        fi
 
     - name: Log-in to docker repository
       uses: docker/login-action@v2
