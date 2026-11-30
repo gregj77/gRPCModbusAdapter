@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write        # required to push the Go SDK version tags
+      packages: write        # required to deploy Maven artifacts to GitHub Packages
 
     steps:
     - name: Check out
@@ -69,7 +70,7 @@ jobs:
         fi
 
     - name: Tag Go SDK (pre-release)
-      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      if: github.ref != 'refs/heads/main' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
       run: |
         TAG="grpc2modbus-sdk-go/v1.1.${GITHUB_RUN_NUMBER}-rc.1"
         if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
