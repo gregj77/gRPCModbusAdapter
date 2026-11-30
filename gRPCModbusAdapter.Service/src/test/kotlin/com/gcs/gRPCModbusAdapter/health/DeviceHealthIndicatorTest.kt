@@ -25,6 +25,11 @@ internal class DeviceHealthIndicatorTest {
         assertThat(victim.getContributor("bar")).isEqualTo(barDevice)
     }
 
+    @Test
+    fun getContributorReturnsNullForUnknownName() {
+        assertThat(victim.getContributor("unknown")).isNull()
+    }
+
     companion object {
         val fooDevice = mockk<ReactiveHealthContributor>()
         val barDevice = mockk<ReactiveHealthContributor>()

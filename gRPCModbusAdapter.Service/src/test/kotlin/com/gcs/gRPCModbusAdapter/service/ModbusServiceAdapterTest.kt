@@ -127,4 +127,38 @@ internal class ModbusServiceAdapterTest {
         assertThat(it.size).isEqualTo(1)
         assertThat(elapsed).isGreaterThanOrEqualTo(2_000)
     }
+
+    @Test
+    fun writeDeviceCommandThrowsOnInvalidDevice() {
+        victim = ModbusServiceAdapter(emptyMap(), scheduler)
+
+        assertThrows<IllegalArgumentException> {
+            victim!!.writeDeviceCommand("non-existing", "WRITE_WATER_TANK_CFG", 1)
+        }
+    }
+
+    @Test
+    fun writeDeviceCommandThrowsOnUnsupportedCommand() {
+        val device = mockk<ModbusDevice>()
+        every { device.name } returns "dummy"
+        every { device.supportsCommand(any()) } returns false
+        victim = ModbusServiceAdapter(mapOf(device.name to device), scheduler)
+
+        assertThrows<IllegalArgumentException> {
+            victim!!.writeDeviceCommand("dummy", "NOPE", 1)
+        }
+    }
+
+    @Test
+    fun writeDeviceCommandDelegatesToDevice() {
+        val device = mockk<ModbusDevice>()
+        every { device.name } returns "dummy"
+        every { device.supportsCommand(eq("WRITE_WATER_TANK_CFG")) } returns true
+        every { device.commandDevice(eq(com.gcs.gRPCModbusAdapter.devices.DeviceCommand.WRITE_WATER_TANK_CFG), any()) } returns Mono.just(true)
+        victim = ModbusServiceAdapter(mapOf(device.name to device), scheduler)
+
+        val result = victim!!.writeDeviceCommand("dummy", "WRITE_WATER_TANK_CFG", 1).block()
+
+        assertThat(result).isTrue
+    }
 }

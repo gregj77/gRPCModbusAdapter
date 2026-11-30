@@ -1,0 +1,6 @@
+test-devices:
+  entries:
+    - name: MainMeter
+      id: 100
+      logicSupport:
+      - com.gcs.gRPCModbusAdapter.devices.mock.CurrentPowerQueryHandler

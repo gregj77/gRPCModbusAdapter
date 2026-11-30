@@ -5,16 +5,43 @@ package com.gcs.gRPCModbusAdapter.service;
 option java_multiple_files = true;
 option java_package = "com.gcs.gRPCModbusAdapter.service";
 option java_outer_classname = "MeterManagementService";
-
+option go_package = "github.com/gregj77/gRPCModbusAdapter/grpc2modbus-sdk-go;grpc2modbus";
 import "google/protobuf/timestamp.proto";
 
 service ModbusDeviceService {
-  rpc subscribeForDeviceData (Query) returns (stream Response) {
-  }
+  rpc subscribeForDeviceData (Query) returns (stream Response) { }
+  rpc writeDeviceCommand (Command) returns (CommandResponse) { }
 }
 
 message Query {
   repeated DeviceRequest request = 1;
+}
+
+message Command {
+  string deviceName = 1;
+  DeviceCommand command = 2;
+  oneof payload {
+    int32 intPayload = 3;
+    StringList items = 4;
+    ConfigWrite configWrite = 5;
+    // Boiler output temperature setpoint, used with CONTROL_WATER_TEMPERATURE.
+    BoilerSetpoint boilerSetpoint = 6;
+    // Boolean on/off payload, used with HEAT_PUMP_OVERRIDE (true = on, false = off).
+    bool boolPayload = 7;
+  }
+}
+
+message StringList {
+  repeated string item = 1;
+}
+
+// A single configuration parameter write. The parameter is identified by its
+// human readable name (see WaterTankParamRegistry) and the value is carried as
+// a signed 32-bit number; the adapter maps the name to the Modbus register and
+// serializes the value using the register's declared width (uint8/int16/uint16).
+message ConfigWrite {
+  string paramName = 1;
+  int32 value = 2;
 }
 
 message DeviceRequest {
@@ -34,7 +61,39 @@ enum DeviceFunction {
   CURRENT_AMPERAGE_PHASE1 = 8;
   CURRENT_AMPERAGE_PHASE2 = 9;
   CURRENT_AMPERAGE_PHASE3 = 10;
-};
+  WATER_TANK_COMBINED_STATUS = 11;
+  WATER_TANK_ACTIVE_RULES = 12;
+  WATER_TANK_ENABLED_RULES = 13;
+  WATER_TANK_MIN_TEMP_CFG = 14;
+  WATER_TANK_HIGH_PROD_CFG = 15;
+  WATER_TANK_LOW_TEMP_BOOST_CFG = 16;
+  WATER_TANK_DISPLAY_CFG = 17;
+  WATER_TANK_BOILER_CFG = 18;
+}
+
+// Boiler output temperature setpoint. The controller only accepts a fixed set of
+// setpoints (there is no 30/40/50/60/70 C); SWITCH_OFF cancels the request made
+// with the same requester id (it does NOT mean 90 C).
+enum BoilerSetpoint {
+  UNKNOWN_SETPOINT = 0;
+  REQUEST_25_CELSIUS = 1;
+  REQUEST_35_CELSIUS = 2;
+  REQUEST_45_CELSIUS = 3;
+  REQUEST_55_CELSIUS = 4;
+  REQUEST_65_CELSIUS = 5;
+  REQUEST_75_CELSIUS = 6;
+  SWITCH_OFF = 7;
+}
+
+enum DeviceCommand {
+  UNKNOWN_COMMAND = 0;
+  UPDATE_WATER_TANK_RULES = 1;
+  NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE = 2;
+  WRITE_WATER_TANK_CFG = 3;
+  RESET_WATER_TANK_CFG = 4;
+  CONTROL_WATER_TEMPERATURE = 5;
+  HEAT_PUMP_OVERRIDE = 6;
+}
 
 message Request {
   DeviceFunction functionName = 1;
@@ -48,4 +107,10 @@ message Response {
   string value = 4;
   string dataType = 5;
   string unit = 6;
+}
+
+message CommandResponse {
+  google.protobuf.Timestamp time = 1;
+  optional bool success = 2;
+  optional string message = 3;
 }

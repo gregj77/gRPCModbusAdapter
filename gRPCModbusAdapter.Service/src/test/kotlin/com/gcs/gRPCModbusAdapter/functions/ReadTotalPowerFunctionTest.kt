@@ -45,6 +45,30 @@ internal class ReadTotalPowerFunctionTest {
     }
 
     @Test
+    fun `response from a different device id will throw device id check exception`() {
+
+        val driverMock = mockk<SerialPortDriver>(relaxed = true)
+        val crcService = mockk<MessageCRCServiceImpl>(relaxed = true)
+        every { crcService.checkCrc(any()) } returns true
+        every { driverMock.communicateAsync(any()) } returns Flux.just(
+            0x2, 0x3, 0x4, 0x00, 0x1, 0x00, 0xff.toByte(), 0xff.toByte(), 0xff.toByte())
+        val victim = ReadTotalPowerFunction(crcService, Schedulers.parallel())
+        victim.payloadLogger = NOPCommunicationLogger()
+
+        assertThrows(DeviceIdCheckError::class.java) {
+            try {
+                victim.execute(ReadTotalPowerFunctionArgs(driverMock, 1, RegisterId.TOTAL_POWER)).block()
+            } catch (err: Exception) {
+                throw err.cause!!
+            }
+        }
+        verify { crcService.calculateCRC(any()) }
+        verify { crcService.checkCrc(any()) }
+        verify { driverMock.communicateAsync(any()) }
+        confirmVerified(crcService, driverMock)
+    }
+
+    @Test
     fun `response message which failed CRC check will throw CRC check exception`() {
 
         val driverMock = mockk<SerialPortDriver>(relaxed = true)

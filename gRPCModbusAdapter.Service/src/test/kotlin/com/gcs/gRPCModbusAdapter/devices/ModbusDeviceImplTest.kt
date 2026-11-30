@@ -3,6 +3,7 @@ package com.gcs.gRPCModbusAdapter.devices
 import com.gcs.gRPCModbusAdapter.functions.ModbusFunction
 import com.gcs.gRPCModbusAdapter.functions.ModbusFunctionBase
 import com.gcs.gRPCModbusAdapter.functions.ReadTotalPowerFunction
+import com.gcs.gRPCModbusAdapter.functions.UpdateWaterTankRulesFunction
 import com.gcs.gRPCModbusAdapter.functions.args.CheckStateFunctionArgs
 import com.gcs.gRPCModbusAdapter.serialPort.SerialPortDriver
 import io.micrometer.core.instrument.MeterRegistry
@@ -43,7 +44,7 @@ internal class ModbusDeviceImplTest {
             DeviceFunction.TOTAL_POWER.functionServiceName to function!!
         )
 
-        victim = ModbusDeviceImpl(deviceId, serialPort!!, deviceName, setOf(DeviceFunction.DEVICE_ID, DeviceFunction.TOTAL_POWER), functions!!, meterRegistry!!.counter("test"))
+        victim = ModbusDeviceImpl(deviceId, serialPort!!, deviceName, setOf(DeviceFunction.DEVICE_ID, DeviceFunction.TOTAL_POWER), setOf(), functions!!, meterRegistry!!.counter("test"))
     }
 
     @Test
@@ -105,7 +106,43 @@ internal class ModbusDeviceImplTest {
 
     @Test
     fun `supportsFunction returns false for not supported function`() {
-        assertThat(victim!!.supportsFunction("IMPORT_POWER")).isTrue
+        assertThat(victim!!.supportsFunction("NOT_A_FUNCTION")).isFalse
+    }
+
+    @Test
+    fun `supportsCommand returns true for supported command`() {
+        assertThat(victim!!.supportsCommand("UPDATE_WATER_TANK_RULES")).isTrue
+    }
+
+    @Test
+    fun `supportsCommand returns false for not supported command`() {
+        assertThat(victim!!.supportsCommand("NOT_A_COMMAND")).isFalse
+    }
+
+    @Test
+    fun `call to supported command returns command result`() {
+        val commandFunction = mockk<UpdateWaterTankRulesFunction>()
+        every { commandFunction.execute(any()) } returns Mono.just(true)
+        val funcs = functions!! + (DeviceCommand.UPDATE_WATER_TANK_RULES.functionServiceName to commandFunction)
+        val device = ModbusDeviceImpl(
+            deviceId, serialPort!!, deviceName,
+            setOf(DeviceFunction.DEVICE_ID),
+            setOf(DeviceCommand.UPDATE_WATER_TANK_RULES),
+            funcs,
+            meterRegistry!!.counter("cmd"))
+
+        val result = device.commandDevice(DeviceCommand.UPDATE_WATER_TANK_RULES, listOf("MIN_TEMPERATURE")).block()
+
+        assertThat(result).isTrue
+        assertThat(device.commandsProcessed).isEqualTo(1)
+    }
+
+    @Test
+    fun `not supported command by device will throw`() {
+        assertThrows<IllegalArgumentException> {
+            victim!!.commandDevice(DeviceCommand.UPDATE_WATER_TANK_RULES, emptyList<String>()).block()
+        }
+        assertThat(victim!!.commandsProcessed).isEqualTo(1)
     }
 
 }

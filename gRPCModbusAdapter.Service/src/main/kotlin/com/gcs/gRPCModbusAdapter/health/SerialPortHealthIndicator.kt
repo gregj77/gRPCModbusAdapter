@@ -13,5 +13,5 @@ class SerialPortHealthIndicator( @Qualifier(SerialPortsHealthContributor) privat
         .toMutableList()
         .iterator()
 
-    override fun getContributor(name: String): HealthContributor = healthContributors[name]!!
+    override fun getContributor(name: String): HealthContributor? = healthContributors[name]
 }
