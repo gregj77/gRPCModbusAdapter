@@ -125,7 +125,8 @@ The `value` field is JSON:
 ```json
 {"top":{"temperature":45.6,"status":"HIGH"},
  "bottom":{"temperature":22.5,"status":"LOW"},
- "boiler":{"outputTemperature":55.0,"isRelayOn":false}}
+ "boiler":{"outputTemperature":55.0},
+ "heatPump":{"relayOn":false}}
 ```
 
 > Helpers used throughout the rest of this document (PowerShell):
@@ -153,8 +154,8 @@ grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"HEAT_PUMP_OVERRIDE"
   localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
 ```
 
-Expected: `{"success": true}`. The relay closes; `boiler.isRelayOn` becomes `true`
-in the next status read.
+Expected: `{"success": true}`. The heat pump relay closes; `heatPump.relayOn` becomes
+`true` in the next status read.
 
 ## Step 5 — read the status
 
@@ -162,7 +163,7 @@ in the next status read.
 Read-Status | ConvertTo-Json -Depth 4
 ```
 
-Expected: `boiler.isRelayOn == true` (heat pump running).
+Expected: `heatPump.relayOn == true` (heat pump relay closed, heat pump running).
 
 ## Step 6 — wait, then read the status again
 
@@ -184,7 +185,7 @@ grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"HEAT_PUMP_OVERRIDE"
 Read-Status | ConvertTo-Json -Depth 4
 ```
 
-Expected: `boiler.isRelayOn == false`. (With only the aggregators enabled, nothing
+Expected: `heatPump.relayOn == false`. (With only the aggregators enabled, nothing
 else requests the heat pump. If you skipped Step 3a and a rule such as
 `MIN_TEMPERATURE` is active, the relay may stay on — cancelling only your own
 requester id does not stop the relay while another requester still asks for it.)

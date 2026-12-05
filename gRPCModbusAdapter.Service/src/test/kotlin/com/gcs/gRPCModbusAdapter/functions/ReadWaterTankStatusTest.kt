@@ -50,7 +50,7 @@ internal class ReadWaterTankStatusTest {
         assertThat(decoded.bottom.temperature).isEqualTo(22.5)
         assertThat(decoded.bottom.status).isEqualTo(TempStatus.LOW)
         assertThat(decoded.boiler.outputTemperature).isEqualTo(55.0)
-        assertThat(decoded.boiler.isRelayOn).isTrue
+        assertThat(decoded.heatPump.relayOn).isTrue
         assertThat(result).doesNotContain("rules")
         verify { crcService.calculateCRC(any()) }
         verify { crcService.checkCrc(any()) }
@@ -77,7 +77,7 @@ internal class ReadWaterTankStatusTest {
 
         assertThat(decoded.top.status).isEqualTo(TempStatus.ERROR)
         assertThat(decoded.top.temperature).isEqualTo(45.6)
-        assertThat(decoded.boiler.isRelayOn).isFalse
+        assertThat(decoded.heatPump.relayOn).isFalse
         assertThat(decoded.boiler.outputTemperature).isEqualTo(55.0)
     }
 

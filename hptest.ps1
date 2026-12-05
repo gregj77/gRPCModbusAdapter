@@ -49,7 +49,7 @@ while ($true) {
         $hpRuleActive = ($ac | Where-Object { $_.id -eq 2 }).isActive          # HIGH_PRODUCTION_YIELD running?
         $hpRuleEnabled = ($en | Where-Object { $_.id -eq 2 }).isEnabled
         $hpCtrlActive = ($ac | Where-Object { $_.id -eq 16384 }).isActive      # HEAT_PUMP_CONTROL running (drives relay)?
-        $relay = $st.boiler.isRelayOn
+        $relay = $st.heatPump.relayOn
         $topT = $st.top.temperature;     $topS = $st.top.status
         $botT = $st.bottom.temperature;  $botS = $st.bottom.status
         $stamp = $now.ToString('HH:mm:ss')

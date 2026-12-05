@@ -25,12 +25,13 @@ class ReadWaterTankStatus(crcService: MessageCRCService, scheduler: Scheduler) :
 
         // register 2 (16 bits)
         val boilerControlStatusRaw = readS16(response, 7)
-        val boilerStatus = unpackBoilerData(boilerControlStatusRaw)
+        val (boiler, heatPump) = unpackBoilerData(boilerControlStatusRaw)
 
         val result = WaterTankStatus(
             top = tankTopReading,
             bottom = tankBottomReading,
-            boiler = boilerStatus
+            boiler = boiler,
+            heatPump = heatPump
         )
 
         return Json.encodeToString(result)
@@ -62,14 +63,14 @@ class ReadWaterTankStatus(crcService: MessageCRCService, scheduler: Scheduler) :
         )
     }
 
-    private fun unpackBoilerData(registerValue: Int): BoilerStatus {
+    private fun unpackBoilerData(registerValue: Int): Pair<BoilerOutput, HeatPumpStatus> {
         val relayOn = (registerValue / 10000) == 1
 
         val rawTemp = (registerValue % 10000) and 0x03FF
 
-        return BoilerStatus(
-            outputTemperature = rawTemp / 10.0,
-            isRelayOn = relayOn
+        return Pair(
+            BoilerOutput(outputTemperature = rawTemp / 10.0),
+            HeatPumpStatus(relayOn = relayOn)
         )
     }
 

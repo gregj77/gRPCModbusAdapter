@@ -15,9 +15,13 @@ data class TankReading(
 )
 
 @Serializable
-data class BoilerStatus(
-    val outputTemperature: Double,
-    val isRelayOn: Boolean
+data class BoilerOutput(
+    val outputTemperature: Double
+)
+
+@Serializable
+data class HeatPumpStatus(
+    val relayOn: Boolean
 )
 
 @Serializable
@@ -67,7 +71,8 @@ data class RuleStatus(
 data class WaterTankStatus(
     val top: TankReading,
     val bottom: TankReading,
-    val boiler: BoilerStatus
+    val boiler: BoilerOutput,
+    val heatPump: HeatPumpStatus
 )
 
 fun Iterable<RuleType>.toMask(): Int {

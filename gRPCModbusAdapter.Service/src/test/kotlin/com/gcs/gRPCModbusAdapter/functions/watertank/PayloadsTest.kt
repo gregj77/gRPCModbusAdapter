@@ -44,14 +44,15 @@ internal class PayloadsTest {
         val status = WaterTankStatus(
             top = TankReading(45.6, TempStatus.HIGH),
             bottom = TankReading(22.5, TempStatus.LOW),
-            boiler = BoilerStatus(55.0, true)
+            boiler = BoilerOutput(55.0),
+            heatPump = HeatPumpStatus(true)
         )
 
         val json = Json.encodeToString(status)
 
         assertThat(json).doesNotContain("rules")
         assertThat(json).contains("\"status\":\"HIGH\"")
-        assertThat(json).contains("\"isRelayOn\":true")
+        assertThat(json).contains("\"relayOn\":true")
     }
 
     @Test

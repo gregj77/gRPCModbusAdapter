@@ -56,7 +56,7 @@ function Show-Status([string]$label) {
     $s = Read-Status
     if ($null -eq $s) { Note "$label : <no response>"; return $null }
     Note ("$label : top={0}C/{1} bottom={2}C/{3} boiler={4}C relay={5}" -f `
-        $s.top.temperature, $s.top.status, $s.bottom.temperature, $s.bottom.status, $s.boiler.outputTemperature, $s.boiler.isRelayOn)
+        $s.top.temperature, $s.top.status, $s.bottom.temperature, $s.bottom.status, $s.boiler.outputTemperature, $s.heatPump.relayOn)
     return $s
 }
 
@@ -123,7 +123,7 @@ if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
 
 Step "Step 5 - read status"
 $s = Show-Status 'after HP on'
-if ($null -ne $s) { if ($s.boiler.isRelayOn) { Ok 'relay is ON' } else { Bad 'relay is OFF (expected ON)' } }
+if ($null -ne $s) { if ($s.heatPump.relayOn) { Ok 'relay is ON' } else { Bad 'relay is OFF (expected ON)' } }
 
 Step "Step 6 - wait ${StepWaitSeconds}s, read status"
 Start-Sleep -Seconds $StepWaitSeconds
@@ -136,7 +136,7 @@ if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
 
 Step "Step 8 - read status"
 $s = Show-Status 'after HP off'
-if ($null -ne $s) { if (-not $s.boiler.isRelayOn) { Ok 'relay is OFF' } else { Bad 'relay still ON (expected OFF)' } }
+if ($null -ne $s) { if (-not $s.heatPump.relayOn) { Ok 'relay is OFF' } else { Bad 'relay still ON (expected OFF)' } }
 
 # --- step 9-11: boiler 55 C, read, wait, read ---------------------------------
 Step "Step 9 - boiler override 55 C"

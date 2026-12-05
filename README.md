@@ -364,7 +364,7 @@ not reuse a name from `devices.entries`; `watertank` is a standalone alternative
 | `DEVICE_ID` | reads the slave id (used by the health check). |
 | `TOTAL_POWER`, `EXPORT_POWER`, `IMPORT_POWER`, `CURRENT_POWER` | energy-meter registers (kWh / W). |
 | `CURRENT_VOLTAGE_PHASE1..3`, `CURRENT_AMPERAGE_PHASE1..3` | per-phase voltage (V) / current (A). |
-| `WATER_TANK_COMBINED_STATUS` | top+bottom temperature and boiler status (JSON). |
+| `WATER_TANK_COMBINED_STATUS` | top+bottom temperature and boiler output + heat pump relay (JSON). |
 | `WATER_TANK_ACTIVE_RULES`, `WATER_TANK_ENABLED_RULES` | rule masks as JSON. |
 | `WATER_TANK_MIN_TEMP_CFG`, `..._HIGH_PROD_CFG`, `..._LOW_TEMP_BOOST_CFG`, `..._DISPLAY_CFG`, `..._BOILER_CFG` | config groups as JSON. |
 
@@ -376,8 +376,8 @@ not reuse a name from `devices.entries`; `watertank` is a standalone alternative
 | `NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE` | `intPayload` (W, signed) | feed the PV/energy balance. |
 | `WRITE_WATER_TANK_CFG` | `configWrite` | write a named config parameter. |
 | `RESET_WATER_TANK_CFG` | `intPayload` (rule mask) | reset config overrides to defaults. |
-| `CONTROL_WATER_TEMPERATURE` | `boilerSetpoint` | request a boiler setpoint / `SWITCH_OFF`. |
-| `HEAT_PUMP_OVERRIDE` | `boolPayload` | request the heat-pump relay on/off. |
+| `CONTROL_WATER_TEMPERATURE` | `boilerSetpoint` | boiler output temperature (analog, `90` = OFF). |
+| `HEAT_PUMP_OVERRIDE` | `boolPayload` | heat pump relay on/off. |
 
 ### Water-tank config parameters (`WRITE_WATER_TANK_CFG`)
 
