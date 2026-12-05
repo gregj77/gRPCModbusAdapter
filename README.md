@@ -346,8 +346,13 @@ Field rules (enforced at startup — an invalid config fails fast with a
 | :--- | :--- | :--- |
 | *(default)* | `application.yaml` | empty `ports`/`devices`; only actuator config. |
 | `watertank` | `application-watertank.yaml` | the ESP32 water-tank controller on `COM3`. |
-| `debug` | `application-debug.yaml` | two meters + water tank, all on `COM3`. |
-| `mock` | `application-mock.yaml` | `test-devices.entries` — in-memory devices, no hardware. |
+| `debug` | `application-debug.yaml` | serial port `COM3` + the `WaterTank` device. |
+| `mock` | `application-mock.yaml` | `test-devices.entries` — in-memory devices (`MainMeter` producing energy values), no hardware. |
+
+`mock` and `debug` can be combined (e.g. `--spring.profiles.active=mock,debug`)
+to run the real `WaterTank` on `COM3` together with the in-memory `MainMeter`.
+Device **names must be unique across all active profiles**, so a mock device must
+not reuse a name from `devices.entries`; `watertank` is a standalone alternative to `debug`.
 
 ### Available functions & commands
 

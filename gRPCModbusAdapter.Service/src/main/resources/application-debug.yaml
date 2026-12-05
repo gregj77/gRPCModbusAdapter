@@ -7,14 +7,6 @@ ports:
       stopBits: STOPBITS_1
 devices:
   entries:
-    - name: ProductionMeter
-      id: 1
-      serialPort: COM3
-      deviceFunctions: [TOTAL_POWER, EXPORT_POWER, IMPORT_POWER, CURRENT_POWER]
-    - name: MainMeter
-      id: 2
-      serialPort: COM3
-      deviceFunctions: [TOTAL_POWER, EXPORT_POWER, IMPORT_POWER, CURRENT_POWER]
     - name: WaterTank
       id: 77
       serialPort: COM3
