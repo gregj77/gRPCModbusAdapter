@@ -14,6 +14,20 @@ data class TankReading(
     val status: TempStatus
 )
 
+/** Decodes a packed temperature register: `status * 10000 + temp * 10` (see §1.1). */
+fun unpackTankReading(registerValue: Int): TankReading {
+    val statusCode = registerValue / 10000
+    val rawTemp = (registerValue % 10000) and 0x03FF
+    val status = when (statusCode) {
+        1 -> TempStatus.LOW
+        2 -> TempStatus.MEDIUM
+        3 -> TempStatus.HIGH
+        5 -> TempStatus.ERROR
+        else -> TempStatus.UNKNOWN
+    }
+    return TankReading(temperature = rawTemp / 10.0, status = status)
+}
+
 /**
  * Boiler state decoded from input register 3: the high byte carries the aggregated
  * request (the hottest of all active boiler requests, `90` = no request) and the low
@@ -27,7 +41,7 @@ data class BoilerStatus(
 )
 
 /**
- * Heat pump state: input register 2 is the physical relay (`0`/`1`) and register 6 the
+ * Heat pump state: input register 2 is the physical relay (`0`/`1`) and register 5 the
  * number of rules currently requesting the heat pump.
  */
 @Serializable
@@ -47,24 +61,17 @@ enum class RuleType(val bit: Int) {
     BOILER_CONTROL(0x40);
 
     companion object {
-        fun fromActiveMask(rulesMask: Int): List<RuleStatus> {
+        /**
+         * Decodes the two adjacent rule masks (input registers 6 = running, 7 = enabled)
+         * into one entry per rule that carries both facts.
+         */
+        fun fromMasks(runningMask: Int, enabledMask: Int): List<RuleStatus> {
             return RuleType.values().map { rule ->
                 RuleStatus(
                     id = rule.bit,
                     name = rule.toString(),
-                    isActive = (rulesMask and rule.bit) != 0,
-                    isEnabled = null
-                )
-            }
-        }
-
-        fun fromEnabledMask(rulesMask: Int): List<RuleStatus> {
-            return RuleType.values().map { rule ->
-                RuleStatus(
-                    id = rule.bit,
-                    name = rule.toString(),
-                    isActive = null,
-                    isEnabled = (rulesMask and rule.bit) != 0
+                    isActive = (runningMask and rule.bit) != 0,
+                    isEnabled = (enabledMask and rule.bit) != 0
                 )
             }
         }
@@ -79,7 +86,7 @@ data class RuleStatus(
     val isEnabled: Boolean?
 )
 
-/** Per-rule lifecycle state, reported in input register `10 + rule bit`. */
+/** Per-rule lifecycle state, reported in input register `8 + rule bit`. */
 @Serializable
 enum class RuleStateValue {
     DISABLED, IDLE, RUNNING, COMPLETED, TRIPPED, UNKNOWN;
@@ -103,23 +110,29 @@ data class RuleState(
     val state: RuleStateValue
 )
 
+/**
+ * Core status decoded from input registers 0..5: the two probe readings, the heat-pump
+ * relay + request count, the gas-boiler state and the boiler heating progress.
+ */
 @Serializable
-data class WaterTankStatus(
+data class WaterTankCoreStatus(
     val top: TankReading,
     val bottom: TankReading,
-    val boiler: BoilerStatus,
     val heatPump: HeatPumpStatus,
+    val boiler: BoilerStatus,
     /** Heating progress 0..100, or -1 when the last cycle ended in a safety stop (`0xFFFF`). */
-    val heatingProgress: Int,
+    val heatingProgress: Int
+)
+
+/**
+ * Rule detail decoded from input registers 6..23: the running/enabled masks and the
+ * per-rule lifecycle state.
+ */
+@Serializable
+data class WaterTankRuleState(
     val runningRulesMask: Int,
     val enabledRulesMask: Int,
-    /** 32-bit config-override mask (input register 8 low half + register 27 high half). */
-    val configOverrideMask: Long,
-    /** `true` when the last config write was accepted (input register 9 == 0). */
-    val configWriteAccepted: Boolean,
-    val ruleStates: List<RuleState>,
-    /** Id of the last host command rejected by the device (`0` = none). */
-    val rejectedCommandId: Int
+    val ruleStates: List<RuleState>
 )
 
 fun Iterable<RuleType>.toMask(): Int {

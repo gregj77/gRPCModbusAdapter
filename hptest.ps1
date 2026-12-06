@@ -43,12 +43,11 @@ while ($true) {
     }
 
     if (($now - $lastStatus).TotalSeconds -ge $statusEverySec) {
-        $st = Get-Value 'WATER_TANK_COMBINED_STATUS' | ConvertFrom-Json
-        $ac = Get-Value 'WATER_TANK_ACTIVE_RULES'    | ConvertFrom-Json
-        $en = Get-Value 'WATER_TANK_ENABLED_RULES'   | ConvertFrom-Json
-        $hpRuleActive = ($ac | Where-Object { $_.id -eq 2 }).isActive          # HIGH_PRODUCTION_YIELD running?
-        $hpRuleEnabled = ($en | Where-Object { $_.id -eq 2 }).isEnabled
-        $hpCtrlActive = ($ac | Where-Object { $_.id -eq 32 }).isActive        # HEAT_PUMP_CONTROL running (drives relay)?
+        $st = Get-Value 'WATER_TANK_STATUS' | ConvertFrom-Json
+        $rm = Get-Value 'WATER_TANK_RULE_MASKS' | ConvertFrom-Json
+        $hpRuleActive = ($rm | Where-Object { $_.id -eq 2 }).isActive          # HIGH_PRODUCTION_YIELD running?
+        $hpRuleEnabled = ($rm | Where-Object { $_.id -eq 2 }).isEnabled
+        $hpCtrlActive = ($rm | Where-Object { $_.id -eq 32 }).isActive        # HEAT_PUMP_CONTROL running (drives relay)?
         $relay = $st.heatPump.relayOn
         $topT = $st.top.temperature;     $topS = $st.top.status
         $botT = $st.bottom.temperature;  $botS = $st.bottom.status

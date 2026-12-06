@@ -122,7 +122,7 @@ message DeviceRequest {
   repeated Request readRequests = 2;
 }
 message Request {
-  DeviceFunction functionName = 1;  // e.g. WATER_TANK_COMBINED_STATUS
+  DeviceFunction functionName = 1;  // e.g. WATER_TANK_STATUS
   uint32 readIntervalInSeconds = 2; // 0 = read once and complete; N = every N s
 }
 
@@ -202,7 +202,7 @@ stream, _ := client.SubscribeForDeviceData(ctx, &grpc2modbus.Query{ /* ... */ })
 
 ```bash
 # one-shot read of the water tank status (readIntervalInSeconds: 0)
-grpcurl --plaintext -d '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_COMBINED_STATUS","readIntervalInSeconds":0}]}]}' \
+grpcurl --plaintext -d '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_STATUS","readIntervalInSeconds":0}]}]}' \
   localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
 
 # stream the current power every 5 seconds
@@ -236,7 +236,7 @@ Query query = Query.newBuilder()
     .addRequest(DeviceRequest.newBuilder()
         .setDeviceName("WaterTank")
         .addReadRequests(Request.newBuilder()
-            .setFunctionName(DeviceFunction.WATER_TANK_COMBINED_STATUS)
+            .setFunctionName(DeviceFunction.WATER_TANK_STATUS)
             .setReadIntervalInSeconds(5)))
     .build();
 
@@ -268,7 +268,7 @@ stream, _ := client.SubscribeForDeviceData(ctx, &grpc2modbus.Query{
     Request: []*grpc2modbus.DeviceRequest{{
         DeviceName: "WaterTank",
         ReadRequests: []*grpc2modbus.Request{{
-            FunctionName:          grpc2modbus.DeviceFunction_WATER_TANK_COMBINED_STATUS,
+            FunctionName:          grpc2modbus.DeviceFunction_WATER_TANK_STATUS,
             ReadIntervalInSeconds: 5,
         }},
     }},
@@ -323,12 +323,12 @@ devices:
     - name: WaterTank            # unique; this is the gRPC deviceName
       id: 77                     # Modbus slave id (>= 1, unique across devices)
       serialPort: COM3           # must reference a port above
-      deviceFunctions: [WATER_TANK_COMBINED_STATUS, WATER_TANK_ACTIVE_RULES, WATER_TANK_ENABLED_RULES,
+      deviceFunctions: [WATER_TANK_STATUS, WATER_TANK_RULE_MASKS, WATER_TANK_RULE_STATE,
                         WATER_TANK_MIN_TEMP_CFG, WATER_TANK_HIGH_PROD_CFG, WATER_TANK_HOT_WATER_BOOST_CFG,
                         WATER_TANK_LOW_TEMP_BOOST_CFG, WATER_TANK_DISPLAY_CFG, WATER_TANK_BOILER_CFG,
                         WATER_TANK_SYSTEM_CFG]
-      deviceCommands: [UPDATE_WATER_TANK_RULES, NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE, WRITE_WATER_TANK_CFG,
-                       RESET_WATER_TANK_CFG]
+      deviceCommands: [UPDATE_WATER_TANK_RULES, TRIGGER_WATER_TANK_RULES, CANCEL_WATER_TANK_RULES,
+                       NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE, WRITE_WATER_TANK_CFG, RESET_WATER_TANK_CFG]
 ```
 
 Field rules (enforced at startup — an invalid config fails fast with a
@@ -364,8 +364,9 @@ not reuse a name from `devices.entries`; `watertank` is a standalone alternative
 | `DEVICE_ID` | reads the slave id (used by the health check). |
 | `TOTAL_POWER`, `EXPORT_POWER`, `IMPORT_POWER`, `CURRENT_POWER` | energy-meter registers (kWh / W). |
 | `CURRENT_VOLTAGE_PHASE1..3`, `CURRENT_AMPERAGE_PHASE1..3` | per-phase voltage (V) / current (A). |
-| `WATER_TANK_COMBINED_STATUS` | full input bank 0..27 (JSON): both temperatures, boiler setpoint / given-to-boiler, heat-pump relay + request count, heating progress, running/enabled masks, config-override mask + write status, per-rule states and the last rejected command. |
-| `WATER_TANK_ACTIVE_RULES`, `WATER_TANK_ENABLED_RULES` | running / enabled rule masks as JSON. |
+| `WATER_TANK_STATUS` | core status (JSON, registers 0..5): top & bottom temperature/status, heat-pump relay + request count, gas-boiler setpoint / given-to-boiler and heating progress. |
+| `WATER_TANK_RULE_MASKS` | running + enabled rule masks (JSON, registers 6..7 in one frame): one entry per rule with both `isActive` and `isEnabled`. |
+| `WATER_TANK_RULE_STATE` | rule detail (JSON, registers 6..23): running/enabled masks and per-rule lifecycle state. |
 | `WATER_TANK_MIN_TEMP_CFG`, `..._HIGH_PROD_CFG`, `..._HOT_WATER_BOOST_CFG`, `..._LOW_TEMP_BOOST_CFG`, `..._DISPLAY_CFG`, `..._BOILER_CFG`, `..._SYSTEM_CFG` | config groups as JSON. |
 
 `deviceCommands` values come from `DeviceCommand` (`devices/DeviceFunction.kt`):
@@ -401,6 +402,41 @@ not reuse a name from `devices.entries`; `watertank` is a standalone alternative
 | `displayTopColdMedium`, `displayTopMediumHigh`, `displayBottomColdMedium`, `displayBottomMediumHigh` | 328-331 | uint8 | |
 | `systemTopSensorOffset`, `systemBottomSensorOffset` | 332, 333 | int16 | `{"paramName":"systemTopSensorOffset","value":5}` |
 | `systemLogLevel` | 334 | uint8 | |
+
+### Reading a rule's configuration
+
+Rule configuration is read **per group, on demand** — one function per group, each a
+single FC 03 frame. Map a rule to its read function:
+
+| Rule | Read function | Registers | JSON |
+| :--- | :--- | :--- | :--- |
+| MinTemperature | `WATER_TANK_MIN_TEMP_CFG` | `200…201` | `{trigger, target}` |
+| HighProductionYield | `WATER_TANK_HIGH_PROD_CFG` | `208…213` | `{maxTankTemp, minRunTime, confirmationTime, watchdogTimeout, pvThreshold, importLimit}` |
+| HotWaterBoost | `WATER_TANK_HOT_WATER_BOOST_CFG` | `216` | `{target}` |
+| LowTemperatureBoost | `WATER_TANK_LOW_TEMP_BOOST_CFG` | `232…233` | `{trigger, target}` |
+| BoilerControl | `WATER_TANK_BOILER_CFG` | `248…250` | `{sensorTimeoutMin, efficiencyTimeoutMin, heatOffset}` |
+| System / display | `WATER_TANK_DISPLAY_CFG` | `328…331` | `{top{coldMedium,mediumHigh}, bottom{coldMedium,mediumHigh}}` |
+| System | `WATER_TANK_SYSTEM_CFG` | `332…334` | `{topSensorOffset, bottomSensorOffset, logLevel}` |
+
+Only rules that *have* configuration appear here — `LegionellaRule` and
+`HeatPumpControlRule` have none (their values are compiled in). The controller's
+holding block is **sparse**, so there is no single "read all config" frame: each group
+is its own read (a range that spans a gap returns Modbus exception `02`). Which of
+these functions a device offers is per-device (its `deviceFunctions` list).
+
+### Writing rule configuration — and what `success` really means
+
+Writes go through `WRITE_WATER_TANK_CFG` **one named parameter at a time**
+(`configWrite { paramName, value }` → a single FC 06 frame); there is no whole-group
+JSON write. Read the group back afterwards to confirm the stored values.
+
+> **Note — `CommandResponse.success = true` is not an acceptance verdict.** The FC 06 /
+> FC 16 response only **echoes** the bytes you sent. The controller validates the value
+> *after* replying and publishes the result in input register **`25`** (`0x0000` =
+> accepted, `0xFFFF` = rejected → the register is reverted). The adapter does **not**
+> currently expose register `25`, so treat `success` as *"frame sent and echoed"* and
+> re-read the group to prove a value stuck. Cross-parameter pairs are enforced by the
+> controller (`201 > 200`, `233 > 232`, `329 > 328`, `331 > 330`).
 
 > The `mock` profile uses `test-devices.entries` instead of `ports`/`devices` and
 > serves values from in-memory logic handlers
@@ -512,7 +548,7 @@ import reactor.core.publisher.Mono
 @Component("waterTankSanity")                       // appears under /actuator/health as "waterTankSanity"
 class WaterTankSanityHealth(@Qualifier("WaterTank") private val device: ModbusDevice) : ReactiveHealthIndicator {
     override fun health(): Mono<Health> =
-        device.queryDevice(DeviceFunction.WATER_TANK_COMBINED_STATUS)
+        device.queryDevice(DeviceFunction.WATER_TANK_STATUS)
             .map { resp -> Health.up().withDetail("status", resp.data).build() }
             .onErrorResume { err -> Mono.just(Health.down().withDetail("error", err.message).build()) }
 }
@@ -674,7 +710,7 @@ Command.PayloadCase.ITEMS      -> request.items.itemList.map { it }  // -> data 
 `deviceCommands` in the profile YAML (otherwise the adapter rejects it with
 *"... is not supported by ..."*).
 
-**h) Test** — mirror `ControlWaterTemperatureFunctionTest` /
+**h) Test** — mirror `WriteWaterTankConfigFunctionTest` /
 `DeviceFunctionsTest`: assert the exact request bytes, the `extractValue` on a
 valid echo, CRC-failure handling, and that `NativeCommands` builds the right
 frame. `DeviceEnumConsistencyTest` enforces that every `NativeCommands` key has a

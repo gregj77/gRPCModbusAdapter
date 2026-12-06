@@ -18,9 +18,9 @@ enum class DeviceFunction(val functionName: String, val registerId: RegisterId, 
     CURRENT_AMPERAGE_PHASE1("currentAmperagePhase1", RegisterId.CURRENT_AMPERAGE_PHASE1, "A", ReadCurrentAmperageFunction.FunctionName),
     CURRENT_AMPERAGE_PHASE2("currentAmperagePhase2", RegisterId.CURRENT_AMPERAGE_PHASE2, "A", ReadCurrentAmperageFunction.FunctionName),
     CURRENT_AMPERAGE_PHASE3("currentAmperagePhase3", RegisterId.CURRENT_AMPERAGE_PHASE3, "A", ReadCurrentAmperageFunction.FunctionName),
-    WATER_TANK_COMBINED_STATUS("waterTankStatus", RegisterId.WATER_TANK_AGGREGATED_STATUS, "JSON", ReadWaterTankStatus.FunctionName),
-    WATER_TANK_ACTIVE_RULES("waterTankActiveRules", RegisterId.WATER_TANK_ACTIVE_RULES, "JSON", ReadActiveRulesFunction.FunctionName),
-    WATER_TANK_ENABLED_RULES("waterTankEnabledRules", RegisterId.WATER_TANK_ENABLED_RULES, "JSON", ReadEnabledRulesFunction.FunctionName),
+    WATER_TANK_STATUS("waterTankCoreStatus", RegisterId.WATER_TANK_AGGREGATED_STATUS, "JSON", ReadWaterTankCoreStatusFunction.FunctionName),
+    WATER_TANK_RULE_MASKS("waterTankRuleMasks", RegisterId.WATER_TANK_RULE_MASKS, "JSON", ReadRuleMasksFunction.FunctionName),
+    WATER_TANK_RULE_STATE("waterTankRuleState", RegisterId.WATER_TANK_RULE_MASKS, "JSON", ReadRuleStateFunction.FunctionName),
     WATER_TANK_MIN_TEMP_CFG("waterTankMinTempConfig", RegisterId.MIN_TEMP_TRIGGER, "JSON", ReadMinTempConfigFunction.FunctionName),
     WATER_TANK_HIGH_PROD_CFG("waterTankHighProdConfig", RegisterId.HIGH_PROD_MAX_TANK_TEMP, "JSON", ReadHighProdConfigFunction.FunctionName),
     WATER_TANK_HOT_WATER_BOOST_CFG("waterTankHotWaterBoostConfig", RegisterId.HOT_WATER_BOOST_TARGET, "JSON", ReadHotWaterBoostConfigFunction.FunctionName),
@@ -81,25 +81,25 @@ private fun queryCurrentAmperage(sender: ModbusDeviceImpl, registerId: RegisterI
         .map { DeviceResponse(sender.name, deviceFunction, it.toString(), it.javaClass.name, deviceFunction.unit) }
 }
 
-private fun queryWaterTankStatus(sender: ModbusDeviceImpl): Mono<DeviceResponse> {
-    val function = sender.functionServices[ReadWaterTankStatus.FunctionName] as ReadWaterTankStatus
+private fun queryWaterTankCoreStatus(sender: ModbusDeviceImpl): Mono<DeviceResponse> {
+    val function = sender.functionServices[ReadWaterTankCoreStatusFunction.FunctionName] as ReadWaterTankCoreStatusFunction
     return function
-        .execute(ReadWaterTankFunctionArgs(sender.port, sender.deviceId))
-        .map { DeviceResponse(sender.name, DeviceFunction.WATER_TANK_COMBINED_STATUS, it.toString(), it.javaClass.name, DeviceFunction.WATER_TANK_COMBINED_STATUS.unit) }
+        .execute(ReadInputRegisterFunctionArgs(sender.port, sender.deviceId, RegisterId.WATER_TANK_AGGREGATED_STATUS, 6))
+        .map { waterTankJsonResponse(sender, DeviceFunction.WATER_TANK_STATUS, it) }
 }
 
-private fun queryWaterTankActiveRules(sender: ModbusDeviceImpl): Mono<DeviceResponse> {
-    val function = sender.functionServices[ReadActiveRulesFunction.FunctionName] as ReadActiveRulesFunction
+private fun queryWaterTankRuleMasks(sender: ModbusDeviceImpl): Mono<DeviceResponse> {
+    val function = sender.functionServices[ReadRuleMasksFunction.FunctionName] as ReadRuleMasksFunction
     return function
-        .execute(ReadInputRegisterFunctionArgs(sender.port, sender.deviceId, RegisterId.WATER_TANK_ACTIVE_RULES, 1))
-        .map { waterTankJsonResponse(sender, DeviceFunction.WATER_TANK_ACTIVE_RULES, it) }
+        .execute(ReadInputRegisterFunctionArgs(sender.port, sender.deviceId, RegisterId.WATER_TANK_RULE_MASKS, 2))
+        .map { waterTankJsonResponse(sender, DeviceFunction.WATER_TANK_RULE_MASKS, it) }
 }
 
-private fun queryWaterTankEnabledRules(sender: ModbusDeviceImpl): Mono<DeviceResponse> {
-    val function = sender.functionServices[ReadEnabledRulesFunction.FunctionName] as ReadEnabledRulesFunction
+private fun queryWaterTankRuleState(sender: ModbusDeviceImpl): Mono<DeviceResponse> {
+    val function = sender.functionServices[ReadRuleStateFunction.FunctionName] as ReadRuleStateFunction
     return function
-        .execute(ReadInputRegisterFunctionArgs(sender.port, sender.deviceId, RegisterId.WATER_TANK_ENABLED_RULES, 1))
-        .map { waterTankJsonResponse(sender, DeviceFunction.WATER_TANK_ENABLED_RULES, it) }
+        .execute(ReadInputRegisterFunctionArgs(sender.port, sender.deviceId, RegisterId.WATER_TANK_RULE_MASKS, 18))
+        .map { waterTankJsonResponse(sender, DeviceFunction.WATER_TANK_RULE_STATE, it) }
 }
 
 private fun queryWaterTankMinTempConfig(sender: ModbusDeviceImpl): Mono<DeviceResponse> {
@@ -165,9 +165,9 @@ internal val NativeFunctionQuery = mapOf<DeviceFunction, (ModbusDeviceImpl) -> M
     DeviceFunction.CURRENT_AMPERAGE_PHASE1 to { queryCurrentAmperage(it, RegisterId.CURRENT_AMPERAGE_PHASE1, DeviceFunction.CURRENT_AMPERAGE_PHASE1) },
     DeviceFunction.CURRENT_AMPERAGE_PHASE2 to { queryCurrentAmperage(it, RegisterId.CURRENT_AMPERAGE_PHASE2, DeviceFunction.CURRENT_AMPERAGE_PHASE2) },
     DeviceFunction.CURRENT_AMPERAGE_PHASE3 to { queryCurrentAmperage(it, RegisterId.CURRENT_AMPERAGE_PHASE3, DeviceFunction.CURRENT_AMPERAGE_PHASE3) },
-    DeviceFunction.WATER_TANK_COMBINED_STATUS to ::queryWaterTankStatus,
-    DeviceFunction.WATER_TANK_ACTIVE_RULES to ::queryWaterTankActiveRules,
-    DeviceFunction.WATER_TANK_ENABLED_RULES to ::queryWaterTankEnabledRules,
+    DeviceFunction.WATER_TANK_STATUS to ::queryWaterTankCoreStatus,
+    DeviceFunction.WATER_TANK_RULE_MASKS to ::queryWaterTankRuleMasks,
+    DeviceFunction.WATER_TANK_RULE_STATE to ::queryWaterTankRuleState,
     DeviceFunction.WATER_TANK_MIN_TEMP_CFG to ::queryWaterTankMinTempConfig,
     DeviceFunction.WATER_TANK_HIGH_PROD_CFG to ::queryWaterTankHighProdConfig,
     DeviceFunction.WATER_TANK_HOT_WATER_BOOST_CFG to ::queryWaterTankHotWaterBoostConfig,

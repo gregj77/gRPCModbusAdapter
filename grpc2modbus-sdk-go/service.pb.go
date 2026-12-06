@@ -36,9 +36,7 @@ const (
 	DeviceFunction_CURRENT_AMPERAGE_PHASE1        DeviceFunction = 8
 	DeviceFunction_CURRENT_AMPERAGE_PHASE2        DeviceFunction = 9
 	DeviceFunction_CURRENT_AMPERAGE_PHASE3        DeviceFunction = 10
-	DeviceFunction_WATER_TANK_COMBINED_STATUS     DeviceFunction = 11
-	DeviceFunction_WATER_TANK_ACTIVE_RULES        DeviceFunction = 12
-	DeviceFunction_WATER_TANK_ENABLED_RULES       DeviceFunction = 13
+	DeviceFunction_WATER_TANK_RULE_MASKS          DeviceFunction = 12
 	DeviceFunction_WATER_TANK_MIN_TEMP_CFG        DeviceFunction = 14
 	DeviceFunction_WATER_TANK_HIGH_PROD_CFG       DeviceFunction = 15
 	DeviceFunction_WATER_TANK_LOW_TEMP_BOOST_CFG  DeviceFunction = 16
@@ -46,6 +44,8 @@ const (
 	DeviceFunction_WATER_TANK_BOILER_CFG          DeviceFunction = 18
 	DeviceFunction_WATER_TANK_HOT_WATER_BOOST_CFG DeviceFunction = 19
 	DeviceFunction_WATER_TANK_SYSTEM_CFG          DeviceFunction = 20
+	DeviceFunction_WATER_TANK_STATUS              DeviceFunction = 21
+	DeviceFunction_WATER_TANK_RULE_STATE          DeviceFunction = 22
 )
 
 // Enum value maps for DeviceFunction.
@@ -62,9 +62,7 @@ var (
 		8:  "CURRENT_AMPERAGE_PHASE1",
 		9:  "CURRENT_AMPERAGE_PHASE2",
 		10: "CURRENT_AMPERAGE_PHASE3",
-		11: "WATER_TANK_COMBINED_STATUS",
-		12: "WATER_TANK_ACTIVE_RULES",
-		13: "WATER_TANK_ENABLED_RULES",
+		12: "WATER_TANK_RULE_MASKS",
 		14: "WATER_TANK_MIN_TEMP_CFG",
 		15: "WATER_TANK_HIGH_PROD_CFG",
 		16: "WATER_TANK_LOW_TEMP_BOOST_CFG",
@@ -72,6 +70,8 @@ var (
 		18: "WATER_TANK_BOILER_CFG",
 		19: "WATER_TANK_HOT_WATER_BOOST_CFG",
 		20: "WATER_TANK_SYSTEM_CFG",
+		21: "WATER_TANK_STATUS",
+		22: "WATER_TANK_RULE_STATE",
 	}
 	DeviceFunction_value = map[string]int32{
 		"UNKNOWN":                        0,
@@ -85,9 +85,7 @@ var (
 		"CURRENT_AMPERAGE_PHASE1":        8,
 		"CURRENT_AMPERAGE_PHASE2":        9,
 		"CURRENT_AMPERAGE_PHASE3":        10,
-		"WATER_TANK_COMBINED_STATUS":     11,
-		"WATER_TANK_ACTIVE_RULES":        12,
-		"WATER_TANK_ENABLED_RULES":       13,
+		"WATER_TANK_RULE_MASKS":          12,
 		"WATER_TANK_MIN_TEMP_CFG":        14,
 		"WATER_TANK_HIGH_PROD_CFG":       15,
 		"WATER_TANK_LOW_TEMP_BOOST_CFG":  16,
@@ -95,6 +93,8 @@ var (
 		"WATER_TANK_BOILER_CFG":          18,
 		"WATER_TANK_HOT_WATER_BOOST_CFG": 19,
 		"WATER_TANK_SYSTEM_CFG":          20,
+		"WATER_TANK_STATUS":              21,
+		"WATER_TANK_RULE_STATE":          22,
 	}
 )
 
@@ -745,7 +745,7 @@ const file_service_proto_rawDesc = "" +
 	"\n" +
 	"\b_successB\n" +
 	"\n" +
-	"\b_message*\xbf\x04\n" +
+	"\b_message*\xb7\x04\n" +
 	"\x0eDeviceFunction\x12\v\n" +
 	"\aUNKNOWN\x10\x00\x12\x0f\n" +
 	"\vTOTAL_POWER\x10\x01\x12\x10\n" +
@@ -758,17 +758,17 @@ const file_service_proto_rawDesc = "" +
 	"\x17CURRENT_AMPERAGE_PHASE1\x10\b\x12\x1b\n" +
 	"\x17CURRENT_AMPERAGE_PHASE2\x10\t\x12\x1b\n" +
 	"\x17CURRENT_AMPERAGE_PHASE3\x10\n" +
-	"\x12\x1e\n" +
-	"\x1aWATER_TANK_COMBINED_STATUS\x10\v\x12\x1b\n" +
-	"\x17WATER_TANK_ACTIVE_RULES\x10\f\x12\x1c\n" +
-	"\x18WATER_TANK_ENABLED_RULES\x10\r\x12\x1b\n" +
+	"\x12\x19\n" +
+	"\x15WATER_TANK_RULE_MASKS\x10\f\x12\x1b\n" +
 	"\x17WATER_TANK_MIN_TEMP_CFG\x10\x0e\x12\x1c\n" +
 	"\x18WATER_TANK_HIGH_PROD_CFG\x10\x0f\x12!\n" +
 	"\x1dWATER_TANK_LOW_TEMP_BOOST_CFG\x10\x10\x12\x1a\n" +
 	"\x16WATER_TANK_DISPLAY_CFG\x10\x11\x12\x19\n" +
 	"\x15WATER_TANK_BOILER_CFG\x10\x12\x12\"\n" +
 	"\x1eWATER_TANK_HOT_WATER_BOOST_CFG\x10\x13\x12\x19\n" +
-	"\x15WATER_TANK_SYSTEM_CFG\x10\x14*\xdb\x01\n" +
+	"\x15WATER_TANK_SYSTEM_CFG\x10\x14\x12\x15\n" +
+	"\x11WATER_TANK_STATUS\x10\x15\x12\x19\n" +
+	"\x15WATER_TANK_RULE_STATE\x10\x16\"\x04\b\r\x10\r*\xdb\x01\n" +
 	"\rDeviceCommand\x12\x13\n" +
 	"\x0fUNKNOWN_COMMAND\x10\x00\x12\x1b\n" +
 	"\x17UPDATE_WATER_TANK_RULES\x10\x01\x12)\n" +

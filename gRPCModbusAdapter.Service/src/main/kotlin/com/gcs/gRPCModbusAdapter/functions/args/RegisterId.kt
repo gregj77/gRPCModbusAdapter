@@ -12,11 +12,10 @@ enum class RegisterId(val value: Int) {
     CURRENT_AMPERAGE_PHASE1(0x83),
     CURRENT_AMPERAGE_PHASE2(0x84),
     CURRENT_AMPERAGE_PHASE3(0x85),
-    // Water tank input registers (FC 04). The whole bank 0..27 is contiguous and read
-    // in a single frame by WATER_TANK_COMBINED_STATUS (see communication_interface.md §1).
+    // Water tank input registers (FC 04). Any sub-range is read in a single frame; the
+    // core status uses 0..5 and the rule block 6..23 (see communication_interface.md §1).
     WATER_TANK_AGGREGATED_STATUS(0x00),
-    WATER_TANK_ACTIVE_RULES(0x04),
-    WATER_TANK_ENABLED_RULES(0x07),
+    WATER_TANK_RULE_MASKS(0x06),
     WATER_TANK_CMD_CONTROL(0x3e8),
 
     // Water tank configuration holding registers (FC 03 / 06 / 16). The block is sparse,

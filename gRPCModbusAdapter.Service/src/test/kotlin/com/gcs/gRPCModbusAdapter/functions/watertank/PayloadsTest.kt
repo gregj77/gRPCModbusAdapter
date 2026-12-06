@@ -23,22 +23,15 @@ internal class PayloadsTest {
     }
 
     @Test
-    fun `fromActiveMask populates only the isActive field`() {
-        val rules = RuleType.fromActiveMask(0x0063)
+    fun `fromMasks populates both the running and enabled fields`() {
+        val rules = RuleType.fromMasks(runningMask = 0x0063, enabledMask = 0x0073)
 
         assertThat(rules).hasSize(7)
-        assertThat(rules.first { it.name == "MIN_TEMPERATURE" }).isEqualTo(RuleStatus(1, "MIN_TEMPERATURE", true, null))
-        assertThat(rules.first { it.name == "LEGIONELLA" }).isEqualTo(RuleStatus(8, "LEGIONELLA", false, null))
-        assertThat(rules.first { it.name == "HEAT_PUMP_CONTROL" }).isEqualTo(RuleStatus(0x20, "HEAT_PUMP_CONTROL", true, null))
-        assertThat(rules.first { it.name == "BOILER_CONTROL" }).isEqualTo(RuleStatus(0x40, "BOILER_CONTROL", true, null))
-    }
-
-    @Test
-    fun `fromEnabledMask populates only the isEnabled field`() {
-        val rules = RuleType.fromEnabledMask(0x0008)
-
-        assertThat(rules.first { it.name == "LEGIONELLA" }).isEqualTo(RuleStatus(8, "LEGIONELLA", null, true))
-        assertThat(rules.first { it.name == "MIN_TEMPERATURE" }).isEqualTo(RuleStatus(1, "MIN_TEMPERATURE", null, false))
+        assertThat(rules.first { it.name == "MIN_TEMPERATURE" }).isEqualTo(RuleStatus(1, "MIN_TEMPERATURE", true, true))
+        assertThat(rules.first { it.name == "LOW_TEMPERATURE_BOOST" }).isEqualTo(RuleStatus(16, "LOW_TEMPERATURE_BOOST", false, true))
+        assertThat(rules.first { it.name == "LEGIONELLA" }).isEqualTo(RuleStatus(8, "LEGIONELLA", false, false))
+        assertThat(rules.first { it.name == "HEAT_PUMP_CONTROL" }).isEqualTo(RuleStatus(0x20, "HEAT_PUMP_CONTROL", true, true))
+        assertThat(rules.first { it.name == "BOILER_CONTROL" }).isEqualTo(RuleStatus(0x40, "BOILER_CONTROL", true, true))
     }
 
     @Test
@@ -63,19 +56,13 @@ internal class PayloadsTest {
     }
 
     @Test
-    fun `WaterTankStatus serialises the enriched snapshot`() {
-        val status = WaterTankStatus(
+    fun `WaterTankCoreStatus serialises the core snapshot`() {
+        val status = WaterTankCoreStatus(
             top = TankReading(45.6, TempStatus.HIGH),
             bottom = TankReading(22.5, TempStatus.LOW),
-            boiler = BoilerStatus(setpoint = 65, givenToBoiler = 46),
             heatPump = HeatPumpStatus(relayOn = true, requestCount = 2),
-            heatingProgress = 45,
-            runningRulesMask = 0x0063,
-            enabledRulesMask = 0x007B,
-            configOverrideMask = 0x00010001L,
-            configWriteAccepted = true,
-            ruleStates = listOf(RuleState(1, "MIN_TEMPERATURE", RuleStateValue.RUNNING)),
-            rejectedCommandId = 0
+            boiler = BoilerStatus(setpoint = 65, givenToBoiler = 46),
+            heatingProgress = 45
         )
 
         val json = Json.encodeToString(status)
@@ -86,6 +73,20 @@ internal class PayloadsTest {
         assertThat(json).contains("\"setpoint\":65")
         assertThat(json).contains("\"givenToBoiler\":46")
         assertThat(json).contains("\"heatingProgress\":45")
+    }
+
+    @Test
+    fun `WaterTankRuleState serialises the rule snapshot`() {
+        val status = WaterTankRuleState(
+            runningRulesMask = 0x0063,
+            enabledRulesMask = 0x007B,
+            ruleStates = listOf(RuleState(1, "MIN_TEMPERATURE", RuleStateValue.RUNNING))
+        )
+
+        val json = Json.encodeToString(status)
+
+        assertThat(json).contains("\"runningRulesMask\":99")
+        assertThat(json).contains("\"enabledRulesMask\":123")
         assertThat(json).contains("\"state\":\"RUNNING\"")
     }
 

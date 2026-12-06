@@ -47,7 +47,7 @@ function Send-Cmd([hashtable]$payload) {
 }
 
 function Read-Status {
-    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = 'WATER_TANK_COMBINED_STATUS'; readIntervalInSeconds = 0 }) }) }
+    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = 'WATER_TANK_STATUS'; readIntervalInSeconds = 0 }) }) }
     $json = $req | ConvertTo-Json -Compress -Depth 6
     $raw  = ($json | & $Grpcurl -plaintext -max-time 15 -d '@' $Target "$svc/subscribeForDeviceData" 2>&1) -join "`n"
     try { return (($raw | ConvertFrom-Json).value | ConvertFrom-Json) } catch { return $null }
@@ -65,12 +65,12 @@ function Show-Status([string]$label) {
     if ($null -eq $s) { Note "$label : <no response>"; return $null }
     Note ("$label : top=$($s.top.temperature)C/$($s.top.status) bottom=$($s.bottom.temperature)C/$($s.bottom.status) " +
           "boiler=$($s.boiler.setpoint)->$($s.boiler.givenToBoiler)C relay=$($s.heatPump.relayOn) hpReq=$($s.heatPump.requestCount) " +
-          "progress=$($s.heatingProgress) run=$('0x{0:X4}' -f [int]$s.runningRulesMask) en=$('0x{0:X4}' -f [int]$s.enabledRulesMask)")
+          "progress=$($s.heatingProgress)")
     return $s
 }
 
 function Get-EnabledMask {
-    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = 'WATER_TANK_ENABLED_RULES'; readIntervalInSeconds = 0 }) }) }
+    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = 'WATER_TANK_RULE_MASKS'; readIntervalInSeconds = 0 }) }) }
     $json = $req | ConvertTo-Json -Compress -Depth 6
     $raw  = ($json | & $Grpcurl -plaintext -max-time 15 -d '@' $Target "$svc/subscribeForDeviceData" 2>&1) -join "`n"
     $rules = ($raw | ConvertFrom-Json).value | ConvertFrom-Json
@@ -123,7 +123,7 @@ Note ("original enabled mask = 0x{0:X4}" -f $originalMask)
 # --- read every WaterTank read function (coverage) -----------------------------
 Step "Step 3b - read every WaterTank read function"
 $readFunctions = @(
-    'WATER_TANK_COMBINED_STATUS', 'WATER_TANK_ACTIVE_RULES', 'WATER_TANK_ENABLED_RULES',
+    'WATER_TANK_STATUS', 'WATER_TANK_RULE_MASKS', 'WATER_TANK_RULE_STATE',
     'WATER_TANK_MIN_TEMP_CFG', 'WATER_TANK_HIGH_PROD_CFG', 'WATER_TANK_HOT_WATER_BOOST_CFG',
     'WATER_TANK_LOW_TEMP_BOOST_CFG', 'WATER_TANK_DISPLAY_CFG', 'WATER_TANK_BOILER_CFG', 'WATER_TANK_SYSTEM_CFG'
 )
@@ -136,10 +136,9 @@ foreach ($f in $readFunctions) {
 Step "Step 4 - set the enabled-rules policy (CMD_SET_RULES_MASK, default 0x0073)"
 $r = Set-RulesMask 0x0073
 if ($r.success -eq $true) { Ok 'policy accepted' } else { Bad "rejected: $($r.raw)" }
-$s = Show-Status 'after policy'
-if ($null -ne $s) {
-    if ([int]$s.enabledRulesMask -eq 0x0073) { Ok 'enabled mask is 0x0073' } else { Note ('enabled mask = 0x{0:X4}' -f [int]$s.enabledRulesMask) }
-}
+Show-Status 'after policy' | Out-Null
+$mask = Get-EnabledMask
+if ($mask -eq 0x0073) { Ok 'enabled mask is 0x0073' } else { Note ('enabled mask = 0x{0:X4}' -f $mask) }
 
 # --- trigger + cancel a one-shot rule (full lifecycle) -------------------------
 Step "Step 4b - trigger then cancel a one-shot rule (CMD_TRIGGER_RULE / CMD_CANCEL_RULE, Legionella)"
@@ -159,10 +158,8 @@ Show-Status 'after energy balance' | Out-Null
 Step "Step 6 - write a config parameter (boilerHeatOffset = 12 C, register 250)"
 $r = Send-Cmd @{ deviceName = $Device; command = 'WRITE_WATER_TANK_CFG'; configWrite = @{ paramName = 'boilerHeatOffset'; value = 12 } }
 if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
-$s = Show-Status 'after config write'
-if ($null -ne $s) {
-    if ($s.configWriteAccepted) { Ok 'config write accepted (input register 9 = 0x0000)' } else { Bad 'config write rejected (input register 9 = 0xFFFF)' }
-}
+$cfg = Read-Function 'WATER_TANK_BOILER_CFG' | ConvertFrom-Json
+if ($cfg.heatOffset -eq 12) { Ok 'boilerHeatOffset = 12 confirmed by read-back' } else { Bad "expected heatOffset 12, got $($cfg.heatOffset)" }
 
 # --- reset the config override -------------------------------------------------
 Step "Step 7 - reset the BoilerControl config group (CMD_CLEAR_CONFIG, mask 0x0040)"
