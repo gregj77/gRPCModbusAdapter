@@ -70,7 +70,7 @@ Key runtime classes (package `com.gcs.gRPCModbusAdapter`):
 | `devices.ModbusDeviceImpl` | One configured slave. Runs a function or a command, checks health, counts calls. |
 | `functions.ModbusFunctionBase<TArgs,TResult>` | Base class for a single Modbus operation (build request -> send -> validate CRC -> decode). |
 | `functions.args.FunctionArgs` + subclasses | Frame builders (`ReadFunctionArgs`, `WriteFunctionArgs`, `WriteSingleRegisterFunctionArgs`, ...). |
-| `service.ModbusServiceAdapter` | Validates a requested device/function and schedules the polling flux. |
+| `service.ModbusServiceAdapter` | Validates a requested device/function and schedules the polling flux. The first read of every subscription is staggered so parallel subscriptions do not hit the bus at once: periodic ones take 61 ms slots, the ramp is recycled once it would pass 10 s, and one-shot reads (`readIntervalInSeconds: 0`) get a random 0–100 ms delay instead. |
 | `service.ModbusServiceImpl` | gRPC endpoint implementation. |
 | `config.SerialPortManagementConfig` | Builds the serial drivers from `ports.entries`. |
 | `config.DeviceManagementConfig` | Builds `ModbusDeviceImpl`s from `devices.entries` and registers them as beans + health contributors. |

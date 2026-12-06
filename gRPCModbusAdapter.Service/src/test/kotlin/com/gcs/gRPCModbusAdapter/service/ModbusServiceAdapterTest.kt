@@ -161,4 +161,53 @@ internal class ModbusServiceAdapterTest {
 
         assertThat(result).isTrue
     }
+
+    @Test
+    fun introduceInitialDelayRampsUpAndRestartsAfterTheCap() {
+        victim = ModbusServiceAdapter(emptyMap(), scheduler)
+
+        // 163 slots of 61 ms fit into the 10 s cap, the 164th would exceed it
+        val slots = (1..163).map { victim!!.introduceInitialDelay(60) }
+
+        assertThat(slots.first()).isEqualTo(ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+        assertThat(slots[1]).isEqualTo(2 * ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+        assertThat(slots.last()).isEqualTo(163 * ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+        assertThat(slots).isSorted
+        assertThat(slots).allSatisfy {
+            assertThat(it).isBetween(
+                ModbusServiceAdapter.INITIAL_DELAY_STEP_MS,
+                ModbusServiceAdapter.MAX_INITIAL_DELAY_MS
+            )
+        }
+        assertThat(slots.last() + ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+            .isGreaterThan(ModbusServiceAdapter.MAX_INITIAL_DELAY_MS)
+
+        // cap reached - the ramp is recycled from the first slot instead of growing forever
+        assertThat(victim!!.introduceInitialDelay(60)).isEqualTo(ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+        assertThat(victim!!.introduceInitialDelay(60)).isEqualTo(2 * ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+    }
+
+    @Test
+    fun introduceInitialDelayIsRandomAndSmallForOneShotSubscriptions() {
+        victim = ModbusServiceAdapter(emptyMap(), scheduler)
+
+        val delays = (1..200).map { victim!!.introduceInitialDelay(0) }
+
+        assertThat(delays).allSatisfy {
+            assertThat(it).isGreaterThanOrEqualTo(0L)
+            assertThat(it).isLessThanOrEqualTo(ModbusServiceAdapter.ONE_SHOT_DELAY_MAX_MS)
+        }
+        assertThat(delays.toSet().size).isGreaterThan(1)
+
+        // one-shot reads must not consume a ramp slot
+        assertThat(victim!!.introduceInitialDelay(60)).isEqualTo(ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+    }
+
+    @Test
+    fun introduceInitialDelayGivesTheFirstPeriodicSubscriptionTheFirstSlot() {
+        victim = ModbusServiceAdapter(emptyMap(), scheduler)
+
+        assertThat(victim!!.introduceInitialDelay(1)).isEqualTo(ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+        assertThat(victim!!.introduceInitialDelay(60)).isEqualTo(2 * ModbusServiceAdapter.INITIAL_DELAY_STEP_MS)
+    }
 }
