@@ -73,7 +73,7 @@ internal class WriteWaterTankConfigFunctionTest {
         val requestSlot = slot<ByteArray>()
         every { crcService.checkCrc(any()) } returns true
         every { driverMock.communicateAsync(capture(requestSlot)) } returns Flux.just(
-            0x4D, 0x06, 0x01, 0x40, 0xFF.toByte(), 0xFF.toByte(), 0x00, 0x00)
+            0x4D, 0x06, 0x00, 0xF8.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x00, 0x00)
         val victim = WriteWaterTankConfigFunction(crcService, Schedulers.parallel())
         victim.payloadLogger = NOPCommunicationLogger()
 
@@ -81,7 +81,7 @@ internal class WriteWaterTankConfigFunctionTest {
 
         assertThat(result).isTrue
         assertThat(requestSlot.captured.copyOfRange(0, 6)).containsExactly(
-            0x4D.toByte(), 0x06.toByte(), 0x01.toByte(), 0x40.toByte(), 0xFF.toByte(), 0xFF.toByte())
+            0x4D.toByte(), 0x06.toByte(), 0x00.toByte(), 0xF8.toByte(), 0xFF.toByte(), 0xFF.toByte())
     }
 
     @Test

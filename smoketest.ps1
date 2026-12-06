@@ -1,12 +1,13 @@
 <#
 .SYNOPSIS
-  End-to-end smoke test for the WaterTank CONTROL_WATER_TEMPERATURE and
-  HEAT_PUMP_OVERRIDE gRPC commands (see smoketest.md).
+  End-to-end smoke test for the WaterTank gRPC commands against a live ESP32
+  controller (see smoketest.md).
 
 .DESCRIPTION
   Optionally starts the gRPC adapter, waits until it reports healthy, then runs the
-  recipe: read status -> heat pump ON -> read -> wait -> heat pump OFF -> read ->
-  boiler 55 C -> read -> wait -> boiler OFF -> read.
+  recipe: read status -> set the enabled-rules policy -> read -> feed the PV energy
+  balance -> write a config parameter -> read -> reset the config override -> restore
+  the original rules policy.
 
 .EXAMPLE
   # service already running on localhost:9090
@@ -46,22 +47,30 @@ function Send-Cmd([hashtable]$payload) {
 }
 
 function Read-Status {
-    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = 'WATER_TANK_COMBINED_STATUS'; readIntervalInSeconds = 0 }) }) }
+    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = 'WATER_TANK_STATUS'; readIntervalInSeconds = 0 }) }) }
     $json = $req | ConvertTo-Json -Compress -Depth 6
     $raw  = ($json | & $Grpcurl -plaintext -max-time 15 -d '@' $Target "$svc/subscribeForDeviceData" 2>&1) -join "`n"
     try { return (($raw | ConvertFrom-Json).value | ConvertFrom-Json) } catch { return $null }
 }
 
+function Read-Function([string]$func) {
+    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = $func; readIntervalInSeconds = 0 }) }) }
+    $json = $req | ConvertTo-Json -Compress -Depth 6
+    $raw  = ($json | & $Grpcurl -plaintext -max-time 15 -d '@' $Target "$svc/subscribeForDeviceData" 2>&1) -join "`n"
+    try { return (($raw | ConvertFrom-Json).value) } catch { return $null }
+}
+
 function Show-Status([string]$label) {
     $s = Read-Status
     if ($null -eq $s) { Note "$label : <no response>"; return $null }
-    Note ("$label : top={0}C/{1} bottom={2}C/{3} boiler={4}C relay={5}" -f `
-        $s.top.temperature, $s.top.status, $s.bottom.temperature, $s.bottom.status, $s.boiler.outputTemperature, $s.heatPump.relayOn)
+    Note ("$label : top=$($s.top.temperature)C/$($s.top.status) bottom=$($s.bottom.temperature)C/$($s.bottom.status) " +
+          "boiler=$($s.boiler.setpoint)->$($s.boiler.givenToBoiler)C relay=$($s.heatPump.relayOn) hpReq=$($s.heatPump.requestCount) " +
+          "progress=$($s.heatingProgress)")
     return $s
 }
 
 function Get-EnabledMask {
-    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = 'WATER_TANK_ENABLED_RULES'; readIntervalInSeconds = 0 }) }) }
+    $req  = @{ request = @(@{ deviceName = $Device; readRequests = @(@{ functionName = 'WATER_TANK_RULE_MASKS'; readIntervalInSeconds = 0 }) }) }
     $json = $req | ConvertTo-Json -Compress -Depth 6
     $raw  = ($json | & $Grpcurl -plaintext -max-time 15 -d '@' $Target "$svc/subscribeForDeviceData" 2>&1) -join "`n"
     $rules = ($raw | ConvertFrom-Json).value | ConvertFrom-Json
@@ -71,7 +80,7 @@ function Get-EnabledMask {
 }
 
 function Set-RulesMask([int]$mask) {
-    $map = @{ 1='MIN_TEMPERATURE'; 2='HIGH_PRODUCTION_YIELD'; 4='HOT_WATER_BOOST'; 8='LEGIONELLA'; 16='LOW_TEMPERATURE_BOOST'; 16384='HEAT_PUMP_CONTROL'; 32768='BOILER_CONTROL' }
+    $map = @{ 1='MIN_TEMPERATURE'; 2='HIGH_PRODUCTION_YIELD'; 4='HOT_WATER_BOOST'; 8='LEGIONELLA'; 16='LOW_TEMPERATURE_BOOST'; 32='HEAT_PUMP_CONTROL'; 64='BOILER_CONTROL' }
     $items = @()
     foreach ($k in $map.Keys) { if ($mask -band $k) { $items += $map[$k] } }
     return Send-Cmd @{ deviceName = $Device; command = 'UPDATE_WATER_TANK_RULES'; items = @{ item = $items } }
@@ -105,68 +114,59 @@ if ($healthy) {
     Bad "service did not become healthy within ${HealthTimeoutSeconds}s"
 }
 
-# --- enable the aggregator rules so the overrides actually drive hardware ------
-Step "Step 3a - isolate hardware control (enable HEAT_PUMP_CONTROL + BOILER_CONTROL)"
+# --- baseline status + remember the enabled policy -----------------------------
+Step "Step 3 - read status (baseline)"
+Show-Status 'baseline' | Out-Null
 $originalMask = Get-EnabledMask
 Note ("original enabled mask = 0x{0:X4}" -f $originalMask)
-$r = Set-RulesMask (16384 -bor 32768)   # 0xC000 - only the two aggregators
-if ($r.success -eq $true) { Ok 'aggregator rules enabled' } else { Bad "could not set rules mask: $($r.raw)" }
 
-# --- step 3: subscribe / read status ------------------------------------------
-Step "Step 3 - subscribe / read status (baseline)"
-Show-Status 'baseline' | Out-Null
-
-# --- step 4-6: heat pump ON, read, wait, read ---------------------------------
-Step "Step 4 - heat pump override ON"
-$r = Send-Cmd @{ deviceName = $Device; command = 'HEAT_PUMP_OVERRIDE'; boolPayload = $true }
-if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
-
-Step "Step 5 - read status"
-$s = Show-Status 'after HP on'
-if ($null -ne $s) { if ($s.heatPump.relayOn) { Ok 'relay is ON' } else { Bad 'relay is OFF (expected ON)' } }
-
-Step "Step 6 - wait ${StepWaitSeconds}s, read status"
-Start-Sleep -Seconds $StepWaitSeconds
-Show-Status 'after HP on + wait' | Out-Null
-
-# --- step 7-8: heat pump OFF, read --------------------------------------------
-Step "Step 7 - heat pump override OFF"
-$r = Send-Cmd @{ deviceName = $Device; command = 'HEAT_PUMP_OVERRIDE'; boolPayload = $false }
-if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
-
-Step "Step 8 - read status"
-$s = Show-Status 'after HP off'
-if ($null -ne $s) { if (-not $s.heatPump.relayOn) { Ok 'relay is OFF' } else { Bad 'relay still ON (expected OFF)' } }
-
-# --- step 9-11: boiler 55 C, read, wait, read ---------------------------------
-Step "Step 9 - boiler override 55 C"
-$r = Send-Cmd @{ deviceName = $Device; command = 'CONTROL_WATER_TEMPERATURE'; boilerSetpoint = 'REQUEST_55_CELSIUS' }
-if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
-
-Step "Step 10 - read status"
-$before = Show-Status 'after boiler 55C'
-
-Step "Step 11 - wait ${StepWaitSeconds}s, read status"
-Start-Sleep -Seconds $StepWaitSeconds
-$s = Show-Status 'after boiler 55C + wait'
-if ($null -ne $s -and $null -ne $before) {
-    if ($s.boiler.outputTemperature -lt $before.boiler.outputTemperature) {
-        Ok ('boiler ramping toward 55C ({0} -> {1})' -f $before.boiler.outputTemperature, $s.boiler.outputTemperature)
-    } else {
-        Note ('boiler output not decreasing yet ({0} -> {1}); the controller ramps at 0.2 C/s' -f $before.boiler.outputTemperature, $s.boiler.outputTemperature)
-    }
+# --- read every WaterTank read function (coverage) -----------------------------
+Step "Step 3b - read every WaterTank read function"
+$readFunctions = @(
+    'WATER_TANK_STATUS', 'WATER_TANK_RULE_MASKS', 'WATER_TANK_RULE_STATE',
+    'WATER_TANK_MIN_TEMP_CFG', 'WATER_TANK_HIGH_PROD_CFG', 'WATER_TANK_HOT_WATER_BOOST_CFG',
+    'WATER_TANK_LOW_TEMP_BOOST_CFG', 'WATER_TANK_DISPLAY_CFG', 'WATER_TANK_BOILER_CFG', 'WATER_TANK_SYSTEM_CFG'
+)
+foreach ($f in $readFunctions) {
+    $v = Read-Function $f
+    if ($null -ne $v -and $v -ne '') { Ok "$f -> $v" } else { Bad "$f -> <no response>" }
 }
 
-# --- step 12-13: boiler OFF, read ---------------------------------------------
-Step "Step 12 - boiler override OFF (SWITCH_OFF)"
-$r = Send-Cmd @{ deviceName = $Device; command = 'CONTROL_WATER_TEMPERATURE'; boilerSetpoint = 'SWITCH_OFF' }
+# --- set the enabled-rules policy (all rules in one message) -------------------
+Step "Step 4 - set the enabled-rules policy (CMD_SET_RULES_MASK, default 0x0073)"
+$r = Set-RulesMask 0x0073
+if ($r.success -eq $true) { Ok 'policy accepted' } else { Bad "rejected: $($r.raw)" }
+Show-Status 'after policy' | Out-Null
+$mask = Get-EnabledMask
+if ($mask -eq 0x0073) { Ok 'enabled mask is 0x0073' } else { Note ('enabled mask = 0x{0:X4}' -f $mask) }
+
+# --- trigger + cancel a one-shot rule (full lifecycle) -------------------------
+Step "Step 4b - trigger then cancel a one-shot rule (CMD_TRIGGER_RULE / CMD_CANCEL_RULE, Legionella)"
+$r = Send-Cmd @{ deviceName = $Device; command = 'TRIGGER_WATER_TANK_RULES'; items = @{ item = @('LEGIONELLA') } }
+if ($r.success -eq $true) { Ok 'trigger accepted' } else { Bad "rejected: $($r.raw)" }
+$r = Send-Cmd @{ deviceName = $Device; command = 'CANCEL_WATER_TANK_RULES'; items = @{ item = @('LEGIONELLA') } }
+if ($r.success -eq $true) { Ok 'cancel accepted' } else { Bad "rejected: $($r.raw)" }
+
+# --- feed the energy balance ---------------------------------------------------
+Step "Step 5 - feed the PV energy balance (-700 W = exporting)"
+$r = Send-Cmd @{ deviceName = $Device; command = 'NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE'; intPayload = -700 }
+if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
+Start-Sleep -Seconds $StepWaitSeconds
+Show-Status 'after energy balance' | Out-Null
+
+# --- write a config parameter --------------------------------------------------
+Step "Step 6 - write a config parameter (boilerHeatOffset = 12 C, register 250)"
+$r = Send-Cmd @{ deviceName = $Device; command = 'WRITE_WATER_TANK_CFG'; configWrite = @{ paramName = 'boilerHeatOffset'; value = 12 } }
+if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
+$cfg = Read-Function 'WATER_TANK_BOILER_CFG' | ConvertFrom-Json
+if ($cfg.heatOffset -eq 12) { Ok 'boilerHeatOffset = 12 confirmed by read-back' } else { Bad "expected heatOffset 12, got $($cfg.heatOffset)" }
+
+# --- reset the config override -------------------------------------------------
+Step "Step 7 - reset the BoilerControl config group (CMD_CLEAR_CONFIG, mask 0x0040)"
+$r = Send-Cmd @{ deviceName = $Device; command = 'RESET_WATER_TANK_CFG'; intPayload = 0x0040 }
 if ($r.success -eq $true) { Ok 'accepted' } else { Bad "rejected: $($r.raw)" }
 
-Step "Step 13 - read status"
-$s = Show-Status 'after boiler off'
-if ($null -ne $s) { Note ('boiler output {0}C - ramps back toward the 90C idle sentinel' -f $s.boiler.outputTemperature) }
-
-# --- restore the device's original rules mask ---------------------------------
+# --- restore the device's original rules policy --------------------------------
 if ($null -ne $originalMask) {
     Step ("Restoring original enabled mask 0x{0:X4}" -f $originalMask)
     $r = Set-RulesMask $originalMask

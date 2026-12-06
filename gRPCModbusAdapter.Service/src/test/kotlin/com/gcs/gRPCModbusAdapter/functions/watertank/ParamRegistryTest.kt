@@ -8,8 +8,8 @@ import org.junit.jupiter.api.assertThrows
 internal class ParamRegistryTest {
 
     @Test
-    fun `registry contains all sixteen parameters`() {
-        assertThat(WaterTankParamRegistry.parameters).hasSize(16)
+    fun `registry contains all twenty one parameters`() {
+        assertThat(WaterTankParamRegistry.parameters).hasSize(21)
     }
 
     @Test
@@ -21,15 +21,41 @@ internal class ParamRegistryTest {
     }
 
     @Test
-    fun `high prod pv threshold is a signed 16 bit parameter on register 212`() {
+    fun `high prod pv threshold and import limit are signed 16 bit parameters`() {
         assertThat(WaterTankParamRegistry.lookup("highProdPvThreshold"))
             .isEqualTo(ParamDef(RegisterId.HIGH_PROD_PV_THRESHOLD, ParamWidth.INT16))
+        assertThat(WaterTankParamRegistry.lookup("highProdImportLimit"))
+            .isEqualTo(ParamDef(RegisterId.HIGH_PROD_IMPORT_LIMIT, ParamWidth.INT16))
     }
 
     @Test
-    fun `high prod import limit is an unsigned 16 bit parameter on register 213`() {
-        assertThat(WaterTankParamRegistry.lookup("highProdImportLimit"))
-            .isEqualTo(ParamDef(RegisterId.HIGH_PROD_IMPORT_LIMIT, ParamWidth.UINT16))
+    fun `hot water boost target maps to register 216`() {
+        assertThat(WaterTankParamRegistry.lookup("hotWaterBoostTarget"))
+            .isEqualTo(ParamDef(RegisterId.HOT_WATER_BOOST_TARGET, ParamWidth.UINT8))
+    }
+
+    @Test
+    fun `boiler group maps to registers 248, 249 and 250`() {
+        assertThat(WaterTankParamRegistry.lookup("boilerSensorTimeout"))
+            .isEqualTo(ParamDef(RegisterId.BOILER_SENSOR_TIMEOUT, ParamWidth.UINT8))
+        assertThat(WaterTankParamRegistry.lookup("boilerEfficiencyTimeout"))
+            .isEqualTo(ParamDef(RegisterId.BOILER_EFFICIENCY_TIMEOUT, ParamWidth.UINT8))
+        assertThat(WaterTankParamRegistry.lookup("boilerHeatOffset"))
+            .isEqualTo(ParamDef(RegisterId.BOILER_HEAT_OFFSET, ParamWidth.UINT8))
+    }
+
+    @Test
+    fun `display and system groups map to the system registers 328 to 334`() {
+        assertThat(WaterTankParamRegistry.lookup("displayTopColdMedium"))
+            .isEqualTo(ParamDef(RegisterId.DISPLAY_TOP_COLD_MEDIUM, ParamWidth.UINT8))
+        assertThat(WaterTankParamRegistry.lookup("displayBottomMediumHigh"))
+            .isEqualTo(ParamDef(RegisterId.DISPLAY_BOTTOM_MEDIUM_HIGH, ParamWidth.UINT8))
+        assertThat(WaterTankParamRegistry.lookup("systemTopSensorOffset"))
+            .isEqualTo(ParamDef(RegisterId.SYSTEM_TOP_SENSOR_OFFSET, ParamWidth.INT16))
+        assertThat(WaterTankParamRegistry.lookup("systemBottomSensorOffset"))
+            .isEqualTo(ParamDef(RegisterId.SYSTEM_BOTTOM_SENSOR_OFFSET, ParamWidth.INT16))
+        assertThat(WaterTankParamRegistry.lookup("systemLogLevel"))
+            .isEqualTo(ParamDef(RegisterId.SYSTEM_LOG_LEVEL, ParamWidth.UINT8))
     }
 
     @Test
@@ -48,14 +74,6 @@ internal class ParamRegistryTest {
         assertThat(param.encode(-700)).isEqualTo(0xFD44)
         assertThat(param.encode(-1)).isEqualTo(0xFFFF)
         assertThat(param.encode(-32768)).isEqualTo(0x8000)
-    }
-
-    @Test
-    fun `encode keeps uint16 values as a full 16 bit word`() {
-        val param = ParamDef(RegisterId.HIGH_PROD_IMPORT_LIMIT, ParamWidth.UINT16)
-
-        assertThat(param.encode(1000)).isEqualTo(1000)
-        assertThat(param.encode(65535)).isEqualTo(0xFFFF)
     }
 
     @Test

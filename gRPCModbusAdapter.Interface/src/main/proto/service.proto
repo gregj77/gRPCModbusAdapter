@@ -24,10 +24,6 @@ message Command {
     int32 intPayload = 3;
     StringList items = 4;
     ConfigWrite configWrite = 5;
-    // Boiler output temperature setpoint, used with CONTROL_WATER_TEMPERATURE.
-    BoilerSetpoint boilerSetpoint = 6;
-    // Boolean on/off payload, used with HEAT_PUMP_OVERRIDE (true = on, false = off).
-    bool boolPayload = 7;
   }
 }
 
@@ -38,7 +34,7 @@ message StringList {
 // A single configuration parameter write. The parameter is identified by its
 // human readable name (see WaterTankParamRegistry) and the value is carried as
 // a signed 32-bit number; the adapter maps the name to the Modbus register and
-// serializes the value using the register's declared width (uint8/int16/uint16).
+// serializes the value using the register's declared width (uint8/int16).
 message ConfigWrite {
   string paramName = 1;
   int32 value = 2;
@@ -61,38 +57,32 @@ enum DeviceFunction {
   CURRENT_AMPERAGE_PHASE1 = 8;
   CURRENT_AMPERAGE_PHASE2 = 9;
   CURRENT_AMPERAGE_PHASE3 = 10;
-  WATER_TANK_COMBINED_STATUS = 11;
-  WATER_TANK_ACTIVE_RULES = 12;
-  WATER_TANK_ENABLED_RULES = 13;
+  WATER_TANK_RULE_MASKS = 12;
+  reserved 13;
   WATER_TANK_MIN_TEMP_CFG = 14;
   WATER_TANK_HIGH_PROD_CFG = 15;
   WATER_TANK_LOW_TEMP_BOOST_CFG = 16;
   WATER_TANK_DISPLAY_CFG = 17;
   WATER_TANK_BOILER_CFG = 18;
+  WATER_TANK_HOT_WATER_BOOST_CFG = 19;
+  WATER_TANK_SYSTEM_CFG = 20;
+  WATER_TANK_STATUS = 21;
+  WATER_TANK_RULE_STATE = 22;
 }
 
-// Boiler output temperature setpoint. The controller only accepts a fixed set of
-// setpoints (there is no 30/40/50/60/70 C); SWITCH_OFF cancels the request made
-// with the same requester id (it does NOT mean 90 C).
-enum BoilerSetpoint {
-  UNKNOWN_SETPOINT = 0;
-  REQUEST_25_CELSIUS = 1;
-  REQUEST_35_CELSIUS = 2;
-  REQUEST_45_CELSIUS = 3;
-  REQUEST_55_CELSIUS = 4;
-  REQUEST_65_CELSIUS = 5;
-  REQUEST_75_CELSIUS = 6;
-  SWITCH_OFF = 7;
-}
-
+// Host commands accepted by the water tank controller. Rule control is mask based: the
+// whole enabled-rules policy is written with UPDATE_WATER_TANK_RULES, a rule is started
+// now with TRIGGER_WATER_TANK_RULES and stopped (but kept enabled) with
+// CANCEL_WATER_TANK_RULES. There is no direct boiler/heat-pump override - control is
+// rule based (see communication_interface.md section 3).
 enum DeviceCommand {
   UNKNOWN_COMMAND = 0;
   UPDATE_WATER_TANK_RULES = 1;
   NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE = 2;
   WRITE_WATER_TANK_CFG = 3;
   RESET_WATER_TANK_CFG = 4;
-  CONTROL_WATER_TEMPERATURE = 5;
-  HEAT_PUMP_OVERRIDE = 6;
+  TRIGGER_WATER_TANK_RULES = 5;
+  CANCEL_WATER_TANK_RULES = 6;
 }
 
 message Request {

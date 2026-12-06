@@ -7,9 +7,9 @@
 #
 # Usage:
 #   .\modbus_raw.ps1 -Dump                          # read-only state dump
-#   .\modbus_raw.ps1 -CmdId 1  -CmdData 0x8013      # CMD_SET_RULES_MASK
-#   .\modbus_raw.ps1 -CmdId 35 -CmdData 0           # CMD_BOILER_35_DEGREES (ruleId 0)
-#   .\modbus_raw.ps1 -CmdId 90 -CmdData 0           # CMD_BOILER_OFF (cancel request)
+#   .\modbus_raw.ps1 -CmdId 1  -CmdData 0x0073      # CMD_SET_RULES_MASK (policy)
+#   .\modbus_raw.ps1 -CmdId 3  -CmdData 0x0008      # CMD_TRIGGER_RULE (start Legionella)
+#   .\modbus_raw.ps1 -CmdId 4  -CmdData 0x0008      # CMD_CANCEL_RULE  (stop Legionella)
 
 param(
     [string]$Port = 'COM3',
@@ -27,8 +27,8 @@ param(
 $HREG_CMD_TYPE     = 1000
 $HREG_CMD_HIGH     = 1001
 $HREG_CMD_LOW      = 1002
-$IREG_ACTIVE_RULES = 3
-$IREG_ENABLED_RULES = 6
+$IREG_ACTIVE_RULES = 4
+$IREG_ENABLED_RULES = 7
 
 function Get-Crc16([byte[]]$data) {
     $crc = 0xFFFF
@@ -86,16 +86,16 @@ function Write-Registers([int]$start, [int[]]$values) {
 
 function Show-State([string]$label) {
     $h = Read-Registers $HREG_CMD_TYPE 3 3
-    $i = Read-Registers 0 9 4
+    $i = Read-Registers 0 10 4
     $hs = if ($null -eq $h) { 'no response' } else { ($h | ForEach-Object { $_.ToString('X4') }) -join ' ' }
     "  [$label] hreg1000-1002=$hs"
     if ($null -eq $i) {
-        '         ireg0-8: no response'
+        '         ireg0-9: no response'
         return
     }
     $f = { param($v) '0x' + ([int]$v).ToString('X4') }
-    "         ireg0-8: top=$($i[0]) bottom=$($i[1]) boiler=$($i[2])"
-    "                  active=$(& $f $i[3]) progress=$($i[4]) hpReq=$($i[5]) enabled=$(& $f $i[6]) override=$(& $f $i[7]) writeStatus=$($i[8])"
+    "         ireg0-9: top=$($i[0]) bottom=$($i[1]) relay=$($i[2]) boiler=$(& $f $i[3])"
+    "                  running=$(& $f $i[4]) progress=$($i[5]) hpReq=$($i[6]) enabled=$(& $f $i[7]) overrideLow=$(& $f $i[8]) writeStatus=$($i[9])"
 }
 
 $sp = New-Object System.IO.Ports.SerialPort $Port, $Baud, 'None', 8, 'One'
@@ -109,7 +109,7 @@ try {
         $good = 0
         $bad  = 0
         for ($n = 0; $n -lt $Watch; $n++) {
-            $r = Read-Registers 0 9 4
+            $r = Read-Registers 0 10 4
             if ($null -eq $r) {
                 "  [{0,3}] no response" -f $n
                 Start-Sleep -Milliseconds $IntervalMs
@@ -118,7 +118,7 @@ try {
             $topOk = ($r[0] -ge 100) -and ($r[0] -lt 10000)
             if ($topOk) { $good++ } else { $bad++ }
             $flag = if ($topOk) { '' } else { '<-- TOP INVALID' }
-            "  [{0,3}] top={1,6} bottom={2,6} boiler={3,6} active=0x{4:X4} enabled=0x{5:X4} {6}" -f $n, $r[0], $r[1], $r[2], $r[3], $r[6], $flag
+            "  [{0,3}] top={1,6} bottom={2,6} boiler={3,6} relay={4} running=0x{5:X4} enabled=0x{6:X4} {7}" -f $n, $r[0], $r[1], $r[3], $r[2], $r[4], $r[7], $flag
             Start-Sleep -Milliseconds $IntervalMs
         }
         "summary: goodTop=$good invalidTop=$bad"

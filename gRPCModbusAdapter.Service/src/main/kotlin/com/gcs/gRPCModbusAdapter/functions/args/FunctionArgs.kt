@@ -31,6 +31,13 @@ abstract class FunctionArgs(val driver: SerialPortDriver, val deviceId: Byte, va
 
     protected abstract fun onFormatMessage(request: ByteArray)
 
+    /**
+     * Optional human-readable summary of what this request asks for (e.g. the requested
+     * boiler setpoint or relay state). Used only for logging; empty for plain register
+     * reads that carry no additional payload to describe.
+     */
+    open val requestDescription: String get() = ""
+
     fun responseDeviceMatchesRequest(response: ByteArray): Boolean {
         return response.size > 1 && deviceId == response[0]
     }

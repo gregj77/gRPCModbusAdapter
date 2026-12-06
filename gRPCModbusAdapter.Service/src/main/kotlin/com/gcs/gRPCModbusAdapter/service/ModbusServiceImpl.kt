@@ -1,7 +1,6 @@
 package com.gcs.gRPCModbusAdapter.service
 
 import com.gcs.gRPCModbusAdapter.devices.ConfigWriteRequest
-import com.gcs.gRPCModbusAdapter.functions.watertank.BoilerSetpoint as WaterTankSetpoint
 import com.google.protobuf.Timestamp
 import io.grpc.stub.ServerCallStreamObserver
 import io.grpc.stub.StreamObserver
@@ -87,9 +86,7 @@ class ModbusServiceImpl(private val deviceAdapter: ModbusServiceAdapter) : Modbu
                 Command.PayloadCase.INTPAYLOAD -> request.intPayload
                 Command.PayloadCase.ITEMS -> request.items.itemList.map { it }
                 Command.PayloadCase.CONFIGWRITE -> ConfigWriteRequest(request.configWrite.paramName, request.configWrite.value)
-                Command.PayloadCase.BOILERSETPOINT -> WaterTankSetpoint.valueOf(request.boilerSetpoint.name)
-                Command.PayloadCase.BOOLPAYLOAD -> request.boolPayload
-                else -> throw IllegalArgumentException("command payload must be either intPayload, items, configWrite, boilerSetpoint or boolPayload")
+                else -> throw IllegalArgumentException("command payload must be either intPayload, items or configWrite")
             }
 
             logger.debug { "received command request for $fqn with payload ${payload.javaClass.name} - validating and executing command..." }
@@ -108,7 +105,7 @@ class ModbusServiceImpl(private val deviceAdapter: ModbusServiceAdapter) : Modbu
             .newBuilder()
             .setTime(Timestamp.newBuilder().setNanos(now.nano).setSeconds(now.epochSecond).build())
             .setSuccess(result)
-            .apply { message?.let { setMessage(message) } }
+            .apply { message?.let { setMessage(it) } }
             .build()
     }
 

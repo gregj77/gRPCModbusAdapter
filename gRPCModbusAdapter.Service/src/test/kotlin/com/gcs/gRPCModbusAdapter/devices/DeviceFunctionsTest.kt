@@ -1,22 +1,24 @@
 package com.gcs.gRPCModbusAdapter.devices
 
+import com.gcs.gRPCModbusAdapter.functions.CancelWaterTankRulesFunction
 import com.gcs.gRPCModbusAdapter.functions.ModbusFunction
-import com.gcs.gRPCModbusAdapter.functions.ControlWaterTemperatureFunction
-import com.gcs.gRPCModbusAdapter.functions.HeatPumpOverrideFunction
 import com.gcs.gRPCModbusAdapter.functions.NotifyWaterTankWithEnergyBalanceFunction
-import com.gcs.gRPCModbusAdapter.functions.ReadActiveRulesFunction
+import com.gcs.gRPCModbusAdapter.functions.ReadRuleMasksFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadBoilerControlConfigFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadCurrentAmperageFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadCurrentPowerFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadCurrentVoltageFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadDisplayConfigFunction
-import com.gcs.gRPCModbusAdapter.functions.ReadEnabledRulesFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadHighProdConfigFunction
+import com.gcs.gRPCModbusAdapter.functions.ReadHotWaterBoostConfigFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadLowTempBoostConfigFunction
+import com.gcs.gRPCModbusAdapter.functions.ReadSystemConfigFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadMinTempConfigFunction
+import com.gcs.gRPCModbusAdapter.functions.ReadRuleStateFunction
 import com.gcs.gRPCModbusAdapter.functions.ReadTotalPowerFunction
-import com.gcs.gRPCModbusAdapter.functions.ReadWaterTankStatus
+import com.gcs.gRPCModbusAdapter.functions.ReadWaterTankCoreStatusFunction
 import com.gcs.gRPCModbusAdapter.functions.ResetWaterTankConfigFunction
+import com.gcs.gRPCModbusAdapter.functions.TriggerWaterTankRulesFunction
 import com.gcs.gRPCModbusAdapter.functions.UpdateWaterTankRulesFunction
 import com.gcs.gRPCModbusAdapter.functions.WriteWaterTankConfigFunction
 import com.gcs.gRPCModbusAdapter.functions.args.FunctionArgs
@@ -26,14 +28,12 @@ import com.gcs.gRPCModbusAdapter.functions.args.ReadCurrentVoltageFunctionArgs
 import com.gcs.gRPCModbusAdapter.functions.args.ReadHoldingRegisterFunctionArgs
 import com.gcs.gRPCModbusAdapter.functions.args.ReadInputRegisterFunctionArgs
 import com.gcs.gRPCModbusAdapter.functions.args.ReadTotalPowerFunctionArgs
-import com.gcs.gRPCModbusAdapter.functions.args.ReadWaterTankFunctionArgs
+import com.gcs.gRPCModbusAdapter.functions.args.WriteCancelRulesArgs
 import com.gcs.gRPCModbusAdapter.functions.args.WriteClearConfigRuleArgs
-import com.gcs.gRPCModbusAdapter.functions.args.WriteBoilerCommandArgs
 import com.gcs.gRPCModbusAdapter.functions.args.WriteEnergyBalanceRuleArgs
-import com.gcs.gRPCModbusAdapter.functions.args.WriteHeatPumpCommandArgs
 import com.gcs.gRPCModbusAdapter.functions.args.WriteSingleRegisterFunctionArgs
+import com.gcs.gRPCModbusAdapter.functions.args.WriteTriggerRulesArgs
 import com.gcs.gRPCModbusAdapter.functions.args.WriteWaterTankRulesArgs
-import com.gcs.gRPCModbusAdapter.functions.watertank.BoilerSetpoint
 import io.mockk.Matcher
 import io.mockk.every
 import io.mockk.mockk
@@ -163,29 +163,17 @@ internal class DeviceFunctionsTest {
     }
 
     @Test
-    fun queryWaterTankActiveRulesFunctionIsConfiguredProperly() {
-        function = mockk<ReadActiveRulesFunction>()
-        every { modbusDevice!!.functionServices } returns mapOf(ReadActiveRulesFunction.FunctionName to function!!)
-        every { (function!! as ReadActiveRulesFunction).execute(match(argsMatcher(ReadInputRegisterFunctionArgs::class.java))) } returns Mono.just("[]")
+    fun queryWaterTankRuleMasksFunctionIsConfiguredProperly() {
+        function = mockk<ReadRuleMasksFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(ReadRuleMasksFunction.FunctionName to function!!)
+        every { (function!! as ReadRuleMasksFunction).execute(match(argsMatcher(ReadInputRegisterFunctionArgs::class.java))) } returns Mono.just("[]")
 
-        val response = NativeFunctionQuery[DeviceFunction.WATER_TANK_ACTIVE_RULES]!!.invoke(modbusDevice!!).block()!!
+        val response = NativeFunctionQuery[DeviceFunction.WATER_TANK_RULE_MASKS]!!.invoke(modbusDevice!!).block()!!
 
-        assertThat(response.function).isEqualTo(DeviceFunction.WATER_TANK_ACTIVE_RULES)
+        assertThat(response.function).isEqualTo(DeviceFunction.WATER_TANK_RULE_MASKS)
         assertThat(response.deviceName).isEqualTo("mockDevice")
         assertThat(response.unit).isEqualTo("JSON")
         assertThat(response.data).isEqualTo("[]")
-    }
-
-    @Test
-    fun queryWaterTankEnabledRulesFunctionIsConfiguredProperly() {
-        function = mockk<ReadEnabledRulesFunction>()
-        every { modbusDevice!!.functionServices } returns mapOf(ReadEnabledRulesFunction.FunctionName to function!!)
-        every { (function!! as ReadEnabledRulesFunction).execute(match(argsMatcher(ReadInputRegisterFunctionArgs::class.java))) } returns Mono.just("[]")
-
-        val response = NativeFunctionQuery[DeviceFunction.WATER_TANK_ENABLED_RULES]!!.invoke(modbusDevice!!).block()!!
-
-        assertThat(response.function).isEqualTo(DeviceFunction.WATER_TANK_ENABLED_RULES)
-        assertThat(response.unit).isEqualTo("JSON")
     }
 
     @Test
@@ -245,6 +233,30 @@ internal class DeviceFunctionsTest {
     }
 
     @Test
+    fun queryWaterTankHotWaterBoostConfigFunctionIsConfiguredProperly() {
+        function = mockk<ReadHotWaterBoostConfigFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(ReadHotWaterBoostConfigFunction.FunctionName to function!!)
+        every { (function!! as ReadHotWaterBoostConfigFunction).execute(match(argsMatcher(ReadHoldingRegisterFunctionArgs::class.java))) } returns Mono.just("{}")
+
+        val response = NativeFunctionQuery[DeviceFunction.WATER_TANK_HOT_WATER_BOOST_CFG]!!.invoke(modbusDevice!!).block()!!
+
+        assertThat(response.function).isEqualTo(DeviceFunction.WATER_TANK_HOT_WATER_BOOST_CFG)
+        assertThat(response.unit).isEqualTo("JSON")
+    }
+
+    @Test
+    fun queryWaterTankSystemConfigFunctionIsConfiguredProperly() {
+        function = mockk<ReadSystemConfigFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(ReadSystemConfigFunction.FunctionName to function!!)
+        every { (function!! as ReadSystemConfigFunction).execute(match(argsMatcher(ReadHoldingRegisterFunctionArgs::class.java))) } returns Mono.just("{}")
+
+        val response = NativeFunctionQuery[DeviceFunction.WATER_TANK_SYSTEM_CFG]!!.invoke(modbusDevice!!).block()!!
+
+        assertThat(response.function).isEqualTo(DeviceFunction.WATER_TANK_SYSTEM_CFG)
+        assertThat(response.unit).isEqualTo("JSON")
+    }
+
+    @Test
     fun commandWriteWaterTankConfigMapsParameterNameToRegisterAndEncodesValue() {
         val writeFunction = mockk<WriteWaterTankConfigFunction>()
         every { modbusDevice!!.functionServices } returns mapOf(WriteWaterTankConfigFunction.FunctionName to writeFunction)
@@ -289,6 +301,36 @@ internal class DeviceFunctionsTest {
     }
 
     @Test
+    fun commandTriggerWaterTankRulesMapsRuleNamesAndBuildsCommandBlock() {
+        val rulesFunction = mockk<TriggerWaterTankRulesFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(TriggerWaterTankRulesFunction.FunctionName to rulesFunction)
+        val argsSlot = slot<WriteTriggerRulesArgs>()
+        every { rulesFunction.execute(capture(argsSlot)) } returns Mono.just(true)
+
+        val result = NativeCommands[DeviceCommand.TRIGGER_WATER_TANK_RULES]!!.invoke(modbusDevice!!, listOf("LEGIONELLA")).block()
+
+        assertThat(result).isTrue
+        assertThat(argsSlot.captured.toMessage().copyOfRange(0, 13)).containsExactly(
+            0x4D.toByte(), 0x10.toByte(), 0x03.toByte(), 0xE8.toByte(), 0x00.toByte(), 0x03.toByte(), 0x06.toByte(),
+            0x00.toByte(), 0x03.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x08.toByte())
+    }
+
+    @Test
+    fun commandCancelWaterTankRulesMapsRuleNamesAndBuildsCommandBlock() {
+        val rulesFunction = mockk<CancelWaterTankRulesFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(CancelWaterTankRulesFunction.FunctionName to rulesFunction)
+        val argsSlot = slot<WriteCancelRulesArgs>()
+        every { rulesFunction.execute(capture(argsSlot)) } returns Mono.just(true)
+
+        val result = NativeCommands[DeviceCommand.CANCEL_WATER_TANK_RULES]!!.invoke(modbusDevice!!, listOf("LEGIONELLA")).block()
+
+        assertThat(result).isTrue
+        assertThat(argsSlot.captured.toMessage().copyOfRange(0, 13)).containsExactly(
+            0x4D.toByte(), 0x10.toByte(), 0x03.toByte(), 0xE8.toByte(), 0x00.toByte(), 0x03.toByte(), 0x06.toByte(),
+            0x00.toByte(), 0x04.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x08.toByte())
+    }
+
+    @Test
     fun commandNotifyEnergyBalanceBuildsEnergyBalanceCommandBlock() {
         val balanceFunction = mockk<NotifyWaterTankWithEnergyBalanceFunction>()
         every { modbusDevice!!.functionServices } returns mapOf(NotifyWaterTankWithEnergyBalanceFunction.FunctionName to balanceFunction)
@@ -304,73 +346,28 @@ internal class DeviceFunctionsTest {
     }
 
     @Test
-    fun commandControlWaterTemperatureBuildsBoilerCommandBlock() {
-        val boilerFunction = mockk<ControlWaterTemperatureFunction>()
-        every { modbusDevice!!.functionServices } returns mapOf(ControlWaterTemperatureFunction.FunctionName to boilerFunction)
-        val argsSlot = slot<WriteBoilerCommandArgs>()
-        every { boilerFunction.execute(capture(argsSlot)) } returns Mono.just(true)
+    fun queryWaterTankCoreStatusFunctionIsConfiguredProperly() {
+        function = mockk<ReadWaterTankCoreStatusFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(ReadWaterTankCoreStatusFunction.FunctionName to function!!)
+        every { (function!! as ReadWaterTankCoreStatusFunction).execute(match(argsMatcher(ReadInputRegisterFunctionArgs::class.java))) } returns Mono.just("{\"top\":{}}")
 
-        val result = NativeCommands[DeviceCommand.CONTROL_WATER_TEMPERATURE]!!.invoke(modbusDevice!!, BoilerSetpoint.REQUEST_55_CELSIUS).block()
+        val response = NativeFunctionQuery[DeviceFunction.WATER_TANK_STATUS]!!.invoke(modbusDevice!!).block()!!
 
-        assertThat(result).isTrue
-        assertThat(argsSlot.captured.toMessage().copyOfRange(0, 13)).containsExactly(
-            0x4D.toByte(), 0x10.toByte(), 0x03.toByte(), 0xE8.toByte(), 0x00.toByte(), 0x03.toByte(), 0x06.toByte(),
-            0x00.toByte(), 0x37.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun commandControlWaterTemperatureSwitchOffBuildsOffCommandBlock() {
-        val boilerFunction = mockk<ControlWaterTemperatureFunction>()
-        every { modbusDevice!!.functionServices } returns mapOf(ControlWaterTemperatureFunction.FunctionName to boilerFunction)
-        val argsSlot = slot<WriteBoilerCommandArgs>()
-        every { boilerFunction.execute(capture(argsSlot)) } returns Mono.just(true)
-
-        val result = NativeCommands[DeviceCommand.CONTROL_WATER_TEMPERATURE]!!.invoke(modbusDevice!!, BoilerSetpoint.SWITCH_OFF).block()
-
-        assertThat(result).isTrue
-        assertThat(argsSlot.captured.toMessage().copyOfRange(7, 13)).containsExactly(
-            0x00.toByte(), 0x5A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun commandHeatPumpOverrideBuildsRelayOnCommandBlock() {
-        val heatPumpFunction = mockk<HeatPumpOverrideFunction>()
-        every { modbusDevice!!.functionServices } returns mapOf(HeatPumpOverrideFunction.FunctionName to heatPumpFunction)
-        val argsSlot = slot<WriteHeatPumpCommandArgs>()
-        every { heatPumpFunction.execute(capture(argsSlot)) } returns Mono.just(true)
-
-        val result = NativeCommands[DeviceCommand.HEAT_PUMP_OVERRIDE]!!.invoke(modbusDevice!!, true).block()
-
-        assertThat(result).isTrue
-        assertThat(argsSlot.captured.toMessage().copyOfRange(7, 13)).containsExactly(
-            0x00.toByte(), 0x0A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun commandHeatPumpOverrideBuildsRelayOffCommandBlock() {
-        val heatPumpFunction = mockk<HeatPumpOverrideFunction>()
-        every { modbusDevice!!.functionServices } returns mapOf(HeatPumpOverrideFunction.FunctionName to heatPumpFunction)
-        val argsSlot = slot<WriteHeatPumpCommandArgs>()
-        every { heatPumpFunction.execute(capture(argsSlot)) } returns Mono.just(true)
-
-        val result = NativeCommands[DeviceCommand.HEAT_PUMP_OVERRIDE]!!.invoke(modbusDevice!!, false).block()
-
-        assertThat(result).isTrue
-        assertThat(argsSlot.captured.toMessage().copyOfRange(7, 13)).containsExactly(
-            0x00.toByte(), 0x0B.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun queryWaterTankStatusFunctionIsConfiguredProperly() {
-        function = mockk<ReadWaterTankStatus>()
-        every { modbusDevice!!.functionServices } returns mapOf(ReadWaterTankStatus.FunctionName to function!!)
-        every { (function!! as ReadWaterTankStatus).execute(match(argsMatcher(ReadWaterTankFunctionArgs::class.java))) } returns Mono.just("{\"top\":{}}")
-
-        val response = NativeFunctionQuery[DeviceFunction.WATER_TANK_COMBINED_STATUS]!!.invoke(modbusDevice!!).block()!!
-
-        assertThat(response.function).isEqualTo(DeviceFunction.WATER_TANK_COMBINED_STATUS)
+        assertThat(response.function).isEqualTo(DeviceFunction.WATER_TANK_STATUS)
         assertThat(response.unit).isEqualTo("JSON")
         assertThat(response.data).isEqualTo("{\"top\":{}}")
+    }
+
+    @Test
+    fun queryWaterTankRuleStateFunctionIsConfiguredProperly() {
+        function = mockk<ReadRuleStateFunction>()
+        every { modbusDevice!!.functionServices } returns mapOf(ReadRuleStateFunction.FunctionName to function!!)
+        every { (function!! as ReadRuleStateFunction).execute(match(argsMatcher(ReadInputRegisterFunctionArgs::class.java))) } returns Mono.just("{}")
+
+        val response = NativeFunctionQuery[DeviceFunction.WATER_TANK_RULE_STATE]!!.invoke(modbusDevice!!).block()!!
+
+        assertThat(response.function).isEqualTo(DeviceFunction.WATER_TANK_RULE_STATE)
+        assertThat(response.unit).isEqualTo("JSON")
     }
 
     @Test

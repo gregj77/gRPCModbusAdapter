@@ -1,12 +1,15 @@
-# Smoke test — boiler & heat-pump control over gRPC
+# Smoke test — water-tank control over gRPC
 
-End-to-end smoke test for the two WaterTank commands added in this change
-(`CONTROL_WATER_TEMPERATURE` and `HEAT_PUMP_OVERRIDE`) against a live ESP32
-controller on `COM3`.
+End-to-end smoke test for the WaterTank gRPC commands against a live ESP32 controller
+on `COM3`. It exercises the full command surface the adapter exposes after the rule
+re-organisation: **read status → set the enabled-rules policy → feed the PV energy
+balance → write a config parameter → reset a config group**, and finally restores the
+device's original rules policy.
 
-The scenario: **start the gRPC service → wait for it to report healthy → subscribe
-for status → toggle the heat-pump override on → read status → wait → toggle it off →
-read status → request the 55 °C boiler override → read status → wait → switch it off.**
+> The controller has **no direct boiler/heat-pump override** any more. It drives the
+> hardware only through the aggregator rules `HEAT_PUMP_CONTROL` (bit `1<<5`) and
+> `BOILER_CONTROL` (bit `1<<6`); those are enabled/disabled with the whole-mask
+> `UPDATE_WATER_TANK_RULES` command. See the controller's `communication_interface.md` §3.
 
 There is a ready-to-run PowerShell script that automates everything below:
 [`smoketest.ps1`](smoketest.ps1). The manual recipe follows for reference.
@@ -24,16 +27,9 @@ There is a ready-to-run PowerShell script that automates everything below:
 | Tooling | `grpcurl` (`C:\Users\greg_\go\bin\grpcurl.exe`) |
 | Profile | `watertank` |
 
-> The `watertank` profile already lists both new commands in `deviceCommands`
-> (`application-watertank.yaml`). If a device does not declare a command, the
-> adapter rejects it with `Function <cmd> is not supported by <device>`.
->
-> **Hardware only reacts while the aggregator rules are running.** The controller
-> drives the relay and the boiler through `HEAT_PUMP_CONTROL` (bit `1<<14`) and
-> `BOILER_CONTROL` (bit `1<<15`). If those rules are disabled the override
-> commands are *accepted* (the Modbus write is acknowledged) but nothing moves.
-> The script enables exactly those two for the duration of the test (Step 3a) and
-> restores your previous mask afterwards (Step 13a).
+> The `watertank` profile lists the commands in `deviceCommands`
+> (`application-watertank.yaml`). If a device does not declare a command, the adapter
+> rejects it with `Function <cmd> is not supported by <device>`.
 
 Quick sanity check that the port exists:
 
@@ -63,8 +59,7 @@ Leave this running in its own terminal (it owns `COM3`).
 
 ## Step 2 — wait for it to report healthy
 
-Poll the actuator until the overall status is `UP` (give it ~10–20 s; the first
-read opens the serial port and queries the device id):
+Poll the actuator until the overall status is `UP` (give it ~10–20 s):
 
 ```powershell
 do {
@@ -85,49 +80,48 @@ Expected (abridged) — both the device and the serial port report `UP`:
 
 ---
 
-## Step 3a — enable the aggregator rules (isolate hardware control)
+## Step 3 — read the status (core / rules / configuration)
 
-To make the test deterministic, enable **only** `HEAT_PUMP_CONTROL` and
-`BOILER_CONTROL` (mask `0xC000`) and remember the current enabled mask so it can
-be restored in Step 13a.
+Reads are split: the **core** status, the **rule** detail and the **configuration**
+groups are separate frames, so you only pull what you need.
 
-```bash
-# 1) remember the current enabled mask (input register 6) - the script does this automatically
-grpcurl --plaintext -d '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_ENABLED_RULES","readIntervalInSeconds":0}]}]}' \
-  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
-
-# 2) enable only the two aggregator rules
-grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"UPDATE_WATER_TANK_RULES","items":{"item":["HEAT_PUMP_CONTROL","BOILER_CONTROL"]}}' \
-  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
-```
-
----
-
-## Step 3 — subscribe for the status update
-
-A streaming subscription (updates every 5 s — **blocks**, Ctrl-C to stop):
+**Core status** — `WATER_TANK_STATUS` (registers 0..6: temperatures, heat-pump relay +
+request count, boiler, heating progress). A one-shot read (`readIntervalInSeconds: 0`)
+returns one value then completes:
 
 ```bash
-grpcurl --plaintext -d '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_COMBINED_STATUS","readIntervalInSeconds":5}]}]}' \
+grpcurl --plaintext -d '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_STATUS","readIntervalInSeconds":0}]}]}' \
   localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
 ```
-
-For a scripted, one-shot read use `readIntervalInSeconds: 0` (returns one value
-then completes):
-
-```bash
-grpcurl --plaintext -d '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_COMBINED_STATUS","readIntervalInSeconds":0}]}]}' \
-  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
-```
-
-The `value` field is JSON:
 
 ```json
-{"top":{"temperature":45.6,"status":"HIGH"},
- "bottom":{"temperature":22.5,"status":"LOW"},
- "boiler":{"outputTemperature":55.0},
- "heatPump":{"relayOn":false}}
+{"top":{"temperature":21.4,"status":"LOW"},
+ "bottom":{"temperature":19.9,"status":"LOW"},
+ "heatPump":{"relayOn":true,"requestCount":2},
+ "boiler":{"setpoint":90,"givenToBoiler":90},
+ "heatingProgress":-1}
 ```
+
+`heatingProgress` is `-1` after a safety stop (`0xFFFF`).
+
+**Rule detail** — `WATER_TANK_RULE_STATE` (registers 6..23: running/enabled masks +
+per-rule state):
+
+```bash
+grpcurl --plaintext -d '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_RULE_STATE","readIntervalInSeconds":0}]}]}' \
+  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
+```
+
+```json
+{"runningRulesMask":51,
+ "enabledRulesMask":115,
+ "ruleStates":[{"id":1,"name":"MIN_TEMPERATURE","state":"RUNNING"},
+               {"id":32,"name":"HEAT_PUMP_CONTROL","state":"RUNNING"}]}
+```
+
+For just the masks use `WATER_TANK_RULE_MASKS` (running + enabled in one read, input
+registers 6..7); the **configuration** groups are their own reads (see
+[`docker_utils/command`](docker_utils/command)).
 
 > Helpers used throughout the rest of this document (PowerShell):
 > ```powershell
@@ -136,7 +130,7 @@ The `value` field is JSON:
 > $tgt     = 'localhost:9090'
 >
 > function Read-Status {
->     $json = '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_COMBINED_STATUS","readIntervalInSeconds":0}]}]}'
+>     $json = '{"request":[{"deviceName":"WaterTank","readRequests":[{"functionName":"WATER_TANK_STATUS","readIntervalInSeconds":0}]}]}'
 >     (($json | & $grpcurl -plaintext -max-time 15 -d '@' $tgt "$svc/subscribeForDeviceData" 2>&1) -join "`n") |
 >         ConvertFrom-Json | Select-Object -ExpandProperty value | ConvertFrom-Json
 > }
@@ -145,154 +139,97 @@ The `value` field is JSON:
 > }
 > ```
 
----
-
-## Step 4 — toggle the heat-pump override ON
-
-```bash
-grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"HEAT_PUMP_OVERRIDE","boolPayload":true}' \
-  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
-```
-
-Expected: `{"success": true}`. The heat pump relay closes; `heatPump.relayOn` becomes
-`true` in the next status read.
-
-## Step 5 — read the status
-
-```powershell
-Read-Status | ConvertTo-Json -Depth 4
-```
-
-Expected: `heatPump.relayOn == true` (heat pump relay closed, heat pump running).
-
-## Step 6 — wait, then read the status again
-
-```powershell
-Start-Sleep -Seconds 5
-Read-Status | ConvertTo-Json -Depth 4
-```
-
-## Step 7 — switch the heat-pump override OFF
-
-```bash
-grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"HEAT_PUMP_OVERRIDE","boolPayload":false}' \
-  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
-```
-
-## Step 8 — read the status
-
-```powershell
-Read-Status | ConvertTo-Json -Depth 4
-```
-
-Expected: `heatPump.relayOn == false`. (With only the aggregators enabled, nothing
-else requests the heat pump. If you skipped Step 3a and a rule such as
-`MIN_TEMPERATURE` is active, the relay may stay on — cancelling only your own
-requester id does not stop the relay while another requester still asks for it.)
+`smoketest.ps1` also reads **every** read function once (Step 3b) so the whole read
+surface is exercised: `WATER_TANK_STATUS`, `WATER_TANK_RULE_MASKS`, `WATER_TANK_RULE_STATE`,
+and the config groups
+`WATER_TANK_MIN_TEMP_CFG`, `WATER_TANK_HIGH_PROD_CFG`, `WATER_TANK_HOT_WATER_BOOST_CFG`,
+`WATER_TANK_LOW_TEMP_BOOST_CFG`, `WATER_TANK_DISPLAY_CFG`, `WATER_TANK_BOILER_CFG`,
+`WATER_TANK_SYSTEM_CFG`.
 
 ---
 
-## Step 9 — request the boiler temperature override (55 °C)
+## Step 4 — set the enabled-rules policy (all rules in one message)
+
+`UPDATE_WATER_TANK_RULES` sends the **whole** policy mask (`CMD_SET_RULES_MASK`). The
+default policy `0x0073` is MinTemperature + HighProductionYield + LowTemperatureBoost +
+HeatPumpControl + BoilerControl:
 
 ```bash
-grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"CONTROL_WATER_TEMPERATURE","boilerSetpoint":"REQUEST_55_CELSIUS"}' \
+grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"UPDATE_WATER_TANK_RULES","items":{"item":["MIN_TEMPERATURE","HIGH_PRODUCTION_YIELD","LOW_TEMPERATURE_BOOST","HEAT_PUMP_CONTROL","BOILER_CONTROL"]}}' \
   localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
 ```
 
-## Step 10 — read the status
+Expected: `{"success": true}`. The enabled mask (`isEnabled` in `WATER_TANK_RULE_MASKS`, or
+`enabledRulesMask` in `WATER_TANK_RULE_STATE`) then reads `123` (`0x0073`), and the
+aggregators appear as `RUNNING` in `ruleStates`.
 
-```powershell
-Read-Status | ConvertTo-Json -Depth 4
-```
+## Step 4b — trigger then cancel a rule (lifecycle)
 
-Expected: `boiler.outputTemperature` ramps toward `55.0` (the controller ramps at
-0.2 °C/s, so re-read a few times). Other setpoints: `REQUEST_25_CELSIUS`,
-`REQUEST_35_CELSIUS`, `REQUEST_45_CELSIUS`, `REQUEST_65_CELSIUS`,
-`REQUEST_75_CELSIUS`.
-
-## Step 11 — wait, then read the status again
-
-```powershell
-Start-Sleep -Seconds 5
-Read-Status | ConvertTo-Json -Depth 4
-```
-
-## Step 12 — switch the boiler override OFF
+`TRIGGER_WATER_TANK_RULES` starts the rules in the list now (`CMD_TRIGGER_RULE`,
+enabling them if needed); `CANCEL_WATER_TANK_RULES` stops them but keeps them enabled
+(`CMD_CANCEL_RULE` → `Idle`, persisted). Both take the rule names as `items`:
 
 ```bash
-grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"CONTROL_WATER_TEMPERATURE","boilerSetpoint":"SWITCH_OFF"}' \
+grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"TRIGGER_WATER_TANK_RULES","items":{"item":["LEGIONELLA"]}}' \
+  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"CANCEL_WATER_TANK_RULES","items":{"item":["LEGIONELLA"]}}' \
   localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
 ```
 
-## Step 13 — read the status (verify)
+Expected: `{"success": true}` for both. In the status read the Legionella `ruleStates`
+entry flips to `RUNNING` then to `IDLE`.
 
-```powershell
-Read-Status | ConvertTo-Json -Depth 4
-```
-
-Expected: the boiler request is cancelled. As with the heat pump, the boiler keeps
-running if another requester still asks for a temperature.
-
-## Step 13a — restore the original rules mask
-
-Re-send `UPDATE_WATER_TANK_RULES` with the mask captured in Step 3a. The example
-device boots with `MIN_TEMPERATURE`, `HIGH_PRODUCTION_YIELD` and
-`LOW_TEMPERATURE_BOOST`:
+## Step 5 — feed the PV energy balance
 
 ```bash
-grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"UPDATE_WATER_TANK_RULES","items":{"item":["MIN_TEMPERATURE","HIGH_PRODUCTION_YIELD","LOW_TEMPERATURE_BOOST"]}}' \
+grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE","intPayload":-700}' \
   localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
 ```
 
-## Step 14 — stop the service
+Expected: `{"success": true}`. Negative = exporting (may start the heat pump), positive =
+importing (stops it). Keep sending it faster than the HighProd watchdog (register `211`).
 
-Press `Ctrl-C` in the service terminal (this releases `COM3`).
+## Step 6 — write a config parameter
+
+```bash
+grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"WRITE_WATER_TANK_CFG","configWrite":{"paramName":"boilerHeatOffset","value":12}}' \
+  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+```
+
+Expected: `{"success": true}`. Confirm the write by reading the group back
+(`WATER_TANK_BOILER_CFG` → `heatOffset`); a rejected value is reverted automatically.
+
+## Step 7 — reset a config group
+
+`RESET_WATER_TANK_CFG` resets the config groups selected by a bit mask
+(`CMD_CLEAR_CONFIG`); bit 6 (`0x0040`) is the BoilerControl group (`248…250`), `0xFFFF`
+clears everything:
+
+```bash
+grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"RESET_WATER_TANK_CFG","intPayload":64}' \
+  localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
+```
+
+## Step 8 — restore the original policy and stop the service
+
+Re-send `UPDATE_WATER_TANK_RULES` with the mask captured in Step 3, then `Ctrl-C` the
+service terminal (this releases `COM3`).
 
 ---
 
 ## Expected end state
 
-* Heat pump off (own override cancelled), boiler request cancelled.
-* No leftover requester: the adapter uses the fixed requester id `100`, so the
-  final `HEAT_PUMP_OVERRIDE false` / `CONTROL_WATER_TEMPERATURE SWITCH_OFF`
-  commands clear exactly the requests this test made.
-* The device's original enabled-rules mask is restored (Step 13a).
-
-## Recorded run (ESP32 on COM3, 2026-11-30)
-
-```
-=== Step 3a - isolate hardware control (enable HEAT_PUMP_CONTROL + BOILER_CONTROL) ===
-  [INFO] original enabled mask = 0x0013
-  [PASS] aggregator rules enabled
-=== Step 4 - heat pump override ON ===
-  [PASS] accepted
-=== Step 5 - read status ===
-  [INFO] after HP on : boiler=90,0C relay=True      [PASS] relay is ON
-=== Step 7 - heat pump override OFF ===
-  [PASS] accepted
-=== Step 8 - read status ===
-  [INFO] after HP off : boiler=90,0C relay=False    [PASS] relay is OFF
-=== Step 9 - boiler override 55 C ===
-  [PASS] accepted
-=== Step 10 - read status ===
-  [INFO] after boiler 55C : boiler=89,6C relay=False
-=== Step 11 - wait 5s, read status ===
-  [INFO] after boiler 55C + wait : boiler=88,2C relay=False
-  [PASS] boiler ramping toward 55C (89,6 -> 88,2)
-=== Step 12 - boiler override OFF (SWITCH_OFF) ===
-  [PASS] accepted
-=== Step 13 - read status ===
-  [INFO] after boiler off : boiler=88,6C   (ramps back toward the 90C idle sentinel)
-=== Result ===
-  SMOKE TEST PASSED
-```
+* The device's original enabled-rules policy is restored.
+* No leftover config override from the test (the BoilerControl group is reset).
+* The service is stopped and `COM3` is free.
 
 ## Troubleshooting
 
 | Symptom | Cause / fix |
 | :--- | :--- |
 | Health stays `DOWN` / `SerialPortHealth.COM3 DOWN` | Port busy or wrong port — close other terminals/putty; confirm `COM3` in the sanity check. |
-| `Function HEAT_PUMP_OVERRIDE is not supported by WaterTank` | Command missing from the active profile's `deviceCommands`. |
+| `Function <cmd> is not supported by WaterTank` | Command missing from the active profile's `deviceCommands`. |
 | `Failed to dial target host` | Service not up yet — finish Step 2 first. |
 | `success: false` with `retries exhausted` | Device did not answer within the timeout — check wiring / slave id. |
-
+| Heat pump / boiler never moves although the demand rules are `RUNNING` | The aggregator rules (`HEAT_PUMP_CONTROL` = `1<<5`, `BOILER_CONTROL` = `1<<6`) are disabled — re-enable them with `UPDATE_WATER_TANK_RULES` (mask `0x0060` or the default `0x0073`). |
+| A command appears to be ignored | The controller rejects internal-only command ids — verify the command is listed in the device's `deviceCommands` (see `communication_interface.md` §3.2). |
