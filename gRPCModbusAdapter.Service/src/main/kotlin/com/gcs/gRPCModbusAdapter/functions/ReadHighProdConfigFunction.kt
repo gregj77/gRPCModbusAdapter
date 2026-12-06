@@ -25,7 +25,7 @@ class ReadHighProdConfigFunction(crcService: MessageCRCService, scheduler: Sched
             confirmationTime = response.toUInt16(7),
             watchdogTimeout = response.toUInt16(9),
             pvThreshold = response.toShort(11).toInt(),
-            importLimit = response.toUInt16(13)
+            importLimit = response.toShort(13).toInt()
         )
         return Json.encodeToString(config)
     }

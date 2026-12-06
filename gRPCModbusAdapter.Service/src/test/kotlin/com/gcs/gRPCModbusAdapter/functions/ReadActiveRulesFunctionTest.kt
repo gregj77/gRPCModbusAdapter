@@ -34,7 +34,7 @@ internal class ReadActiveRulesFunctionTest {
         val crcService = mockk<MessageCRCServiceImpl>(relaxed = true)
         every { crcService.checkCrc(any()) } returns true
         every { driverMock.communicateAsync(any()) } returns Flux.just(
-            0x4D, 0x04, 0x02, 0xC0.toByte(), 0x03, 0x00, 0x00)
+            0x4D, 0x04, 0x02, 0x00, 0x63, 0x00, 0x00)
         val victim = ReadActiveRulesFunction(crcService, Schedulers.parallel())
         victim.payloadLogger = NOPCommunicationLogger()
 
@@ -47,8 +47,8 @@ internal class ReadActiveRulesFunctionTest {
             RuleStatus(4, "HOT_WATER_BOOST", false, null),
             RuleStatus(8, "LEGIONELLA", false, null),
             RuleStatus(16, "LOW_TEMPERATURE_BOOST", false, null),
-            RuleStatus(0x4000, "HEAT_PUMP_CONTROL", true, null),
-            RuleStatus(0x8000, "BOILER_CONTROL", true, null)
+            RuleStatus(0x20, "HEAT_PUMP_CONTROL", true, null),
+            RuleStatus(0x40, "BOILER_CONTROL", true, null)
         )
         verify { crcService.calculateCRC(any()) }
         verify { crcService.checkCrc(any()) }

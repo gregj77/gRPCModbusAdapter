@@ -24,11 +24,13 @@ internal class PayloadsTest {
 
     @Test
     fun `fromActiveMask populates only the isActive field`() {
-        val rules = RuleType.fromActiveMask(0x0003)
+        val rules = RuleType.fromActiveMask(0x0063)
 
         assertThat(rules).hasSize(7)
         assertThat(rules.first { it.name == "MIN_TEMPERATURE" }).isEqualTo(RuleStatus(1, "MIN_TEMPERATURE", true, null))
         assertThat(rules.first { it.name == "LEGIONELLA" }).isEqualTo(RuleStatus(8, "LEGIONELLA", false, null))
+        assertThat(rules.first { it.name == "HEAT_PUMP_CONTROL" }).isEqualTo(RuleStatus(0x20, "HEAT_PUMP_CONTROL", true, null))
+        assertThat(rules.first { it.name == "BOILER_CONTROL" }).isEqualTo(RuleStatus(0x40, "BOILER_CONTROL", true, null))
     }
 
     @Test
@@ -40,19 +42,51 @@ internal class PayloadsTest {
     }
 
     @Test
-    fun `WaterTankStatus does not serialise a rules field`() {
+    fun `rule bits match the controller layout`() {
+        assertThat(RuleType.MIN_TEMPERATURE.bit).isEqualTo(1)
+        assertThat(RuleType.HIGH_PRODUCTION_YIELD.bit).isEqualTo(2)
+        assertThat(RuleType.HOT_WATER_BOOST.bit).isEqualTo(4)
+        assertThat(RuleType.LEGIONELLA.bit).isEqualTo(8)
+        assertThat(RuleType.LOW_TEMPERATURE_BOOST.bit).isEqualTo(16)
+        assertThat(RuleType.HEAT_PUMP_CONTROL.bit).isEqualTo(0x20)
+        assertThat(RuleType.BOILER_CONTROL.bit).isEqualTo(0x40)
+    }
+
+    @Test
+    fun `RuleStateValue maps register codes`() {
+        assertThat(RuleStateValue.fromCode(0)).isEqualTo(RuleStateValue.DISABLED)
+        assertThat(RuleStateValue.fromCode(1)).isEqualTo(RuleStateValue.IDLE)
+        assertThat(RuleStateValue.fromCode(2)).isEqualTo(RuleStateValue.RUNNING)
+        assertThat(RuleStateValue.fromCode(3)).isEqualTo(RuleStateValue.COMPLETED)
+        assertThat(RuleStateValue.fromCode(4)).isEqualTo(RuleStateValue.TRIPPED)
+        assertThat(RuleStateValue.fromCode(99)).isEqualTo(RuleStateValue.UNKNOWN)
+    }
+
+    @Test
+    fun `WaterTankStatus serialises the enriched snapshot`() {
         val status = WaterTankStatus(
             top = TankReading(45.6, TempStatus.HIGH),
             bottom = TankReading(22.5, TempStatus.LOW),
-            boiler = BoilerOutput(55.0),
-            heatPump = HeatPumpStatus(true)
+            boiler = BoilerStatus(setpoint = 65, givenToBoiler = 46),
+            heatPump = HeatPumpStatus(relayOn = true, requestCount = 2),
+            heatingProgress = 45,
+            runningRulesMask = 0x0063,
+            enabledRulesMask = 0x007B,
+            configOverrideMask = 0x00010001L,
+            configWriteAccepted = true,
+            ruleStates = listOf(RuleState(1, "MIN_TEMPERATURE", RuleStateValue.RUNNING)),
+            rejectedCommandId = 0
         )
 
         val json = Json.encodeToString(status)
 
-        assertThat(json).doesNotContain("rules")
         assertThat(json).contains("\"status\":\"HIGH\"")
         assertThat(json).contains("\"relayOn\":true")
+        assertThat(json).contains("\"requestCount\":2")
+        assertThat(json).contains("\"setpoint\":65")
+        assertThat(json).contains("\"givenToBoiler\":46")
+        assertThat(json).contains("\"heatingProgress\":45")
+        assertThat(json).contains("\"state\":\"RUNNING\"")
     }
 
     @Test
@@ -80,10 +114,26 @@ internal class PayloadsTest {
     }
 
     @Test
+    fun `toTriggerRulesPayload encodes the trigger rule command`() {
+        val payload = listOf(RuleType.LEGIONELLA).toTriggerRulesPayload()
+
+        assertThat(payload).containsExactly(
+            0x00.toByte(), 0x03.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x08.toByte())
+    }
+
+    @Test
+    fun `toCancelRulesPayload encodes the cancel rule command`() {
+        val payload = listOf(RuleType.LEGIONELLA).toCancelRulesPayload()
+
+        assertThat(payload).containsExactly(
+            0x00.toByte(), 0x04.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x08.toByte())
+    }
+
+    @Test
     fun `toMask combines the rule bits`() {
         val mask = listOf(RuleType.MIN_TEMPERATURE, RuleType.LEGIONELLA, RuleType.BOILER_CONTROL).toMask()
 
-        assertThat(mask).isEqualTo(0x8009)
+        assertThat(mask).isEqualTo(0x49)
     }
 
     @Test
@@ -94,14 +144,20 @@ internal class PayloadsTest {
         val highProd = HighProdConfig(58, 30, 5, 3, -700, 1000)
         assertThat(Json.decodeFromString<HighProdConfig>(Json.encodeToString(highProd))).isEqualTo(highProd)
 
+        val hotWaterBoost = HotWaterBoostConfig(65)
+        assertThat(Json.decodeFromString<HotWaterBoostConfig>(Json.encodeToString(hotWaterBoost))).isEqualTo(hotWaterBoost)
+
         val lowBoost = LowTempBoostConfig(30, 36)
         assertThat(Json.decodeFromString<LowTempBoostConfig>(Json.encodeToString(lowBoost))).isEqualTo(lowBoost)
 
         val display = DisplayConfig(DisplayThresholds(35, 55), DisplayThresholds(25, 35))
         assertThat(Json.decodeFromString<DisplayConfig>(Json.encodeToString(display))).isEqualTo(display)
 
-        val boiler = BoilerControlConfig(15, 30)
+        val boiler = BoilerControlConfig(15, 30, 10)
         assertThat(Json.decodeFromString<BoilerControlConfig>(Json.encodeToString(boiler))).isEqualTo(boiler)
+
+        val system = SystemConfig(-5, 5, 5)
+        assertThat(Json.decodeFromString<SystemConfig>(Json.encodeToString(system))).isEqualTo(system)
     }
 
     @Test
@@ -118,69 +174,5 @@ internal class PayloadsTest {
 
         assertThat(payload).containsExactly(
             0x00.toByte(), 0x66.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFA.toByte(), 0x24.toByte())
-    }
-
-    @Test
-    fun `toBoilerCommandPayload encodes every boiler setpoint`() {
-        assertThat(BoilerSetpoint.REQUEST_25_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
-            0x00.toByte(), 0x19.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-        assertThat(BoilerSetpoint.REQUEST_35_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
-            0x00.toByte(), 0x23.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-        assertThat(BoilerSetpoint.REQUEST_45_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
-            0x00.toByte(), 0x2D.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-        assertThat(BoilerSetpoint.REQUEST_55_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
-            0x00.toByte(), 0x37.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-        assertThat(BoilerSetpoint.REQUEST_65_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
-            0x00.toByte(), 0x41.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-        assertThat(BoilerSetpoint.REQUEST_75_CELSIUS.toBoilerCommandPayload(100)).containsExactly(
-            0x00.toByte(), 0x4B.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun `toBoilerCommandPayload encodes switch off as the off sentinel`() {
-        val payload = BoilerSetpoint.SWITCH_OFF.toBoilerCommandPayload(100)
-
-        assertThat(payload).containsExactly(
-            0x00.toByte(), 0x5A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun `toBoilerCommandPayload uses the external requester id by default`() {
-        val payload = BoilerSetpoint.REQUEST_55_CELSIUS.toBoilerCommandPayload()
-
-        assertThat(payload.copyOfRange(2, 6)).containsExactly(
-            0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun `toBoilerCommandPayload encodes a custom requester id`() {
-        val payload = BoilerSetpoint.REQUEST_55_CELSIUS.toBoilerCommandPayload(200)
-
-        assertThat(payload.copyOfRange(2, 6)).containsExactly(
-            0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0xC8.toByte())
-    }
-
-    @Test
-    fun `toHeatPumpCommandPayload encodes the relay on command`() {
-        val payload = true.toHeatPumpCommandPayload(100)
-
-        assertThat(payload).containsExactly(
-            0x00.toByte(), 0x0A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun `toHeatPumpCommandPayload encodes the relay off command`() {
-        val payload = false.toHeatPumpCommandPayload(100)
-
-        assertThat(payload).containsExactly(
-            0x00.toByte(), 0x0B.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
-    }
-
-    @Test
-    fun `toHeatPumpCommandPayload uses the external requester id by default`() {
-        val payload = true.toHeatPumpCommandPayload()
-
-        assertThat(payload.copyOfRange(2, 6)).containsExactly(
-            0x00.toByte(), 0x00.toByte(), 0x00.toByte(), 0x64.toByte())
     }
 }

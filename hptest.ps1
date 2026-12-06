@@ -48,7 +48,7 @@ while ($true) {
         $en = Get-Value 'WATER_TANK_ENABLED_RULES'   | ConvertFrom-Json
         $hpRuleActive = ($ac | Where-Object { $_.id -eq 2 }).isActive          # HIGH_PRODUCTION_YIELD running?
         $hpRuleEnabled = ($en | Where-Object { $_.id -eq 2 }).isEnabled
-        $hpCtrlActive = ($ac | Where-Object { $_.id -eq 16384 }).isActive      # HEAT_PUMP_CONTROL running (drives relay)?
+        $hpCtrlActive = ($ac | Where-Object { $_.id -eq 32 }).isActive        # HEAT_PUMP_CONTROL running (drives relay)?
         $relay = $st.heatPump.relayOn
         $topT = $st.top.temperature;     $topS = $st.top.status
         $botT = $st.bottom.temperature;  $botS = $st.bottom.status

@@ -12,7 +12,7 @@ import reactor.core.scheduler.Scheduler
 
 @Service
 class ReadBoilerControlConfigFunction(crcService: MessageCRCService, scheduler: Scheduler) :
-    ModbusFunctionBase<ReadHoldingRegisterFunctionArgs, String>(crcService, 9, KotlinLogging.logger { }, scheduler) {
+    ModbusFunctionBase<ReadHoldingRegisterFunctionArgs, String>(crcService, 11, KotlinLogging.logger { }, scheduler) {
 
     override val functionName: String
         get() = FunctionName
@@ -20,7 +20,8 @@ class ReadBoilerControlConfigFunction(crcService: MessageCRCService, scheduler: 
     override fun extractValue(response: ByteArray): String {
         val config = BoilerControlConfig(
             sensorTimeoutMin = response.toUInt16(3),
-            efficiencyTimeoutMin = response.toUInt16(5)
+            efficiencyTimeoutMin = response.toUInt16(5),
+            heatOffset = response.toUInt16(7)
         )
         return Json.encodeToString(config)
     }

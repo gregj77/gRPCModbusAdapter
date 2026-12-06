@@ -47,8 +47,8 @@ internal class ReadEnabledRulesFunctionTest {
             RuleStatus(4, "HOT_WATER_BOOST", null, false),
             RuleStatus(8, "LEGIONELLA", null, false),
             RuleStatus(16, "LOW_TEMPERATURE_BOOST", null, false),
-            RuleStatus(0x4000, "HEAT_PUMP_CONTROL", null, false),
-            RuleStatus(0x8000, "BOILER_CONTROL", null, false)
+            RuleStatus(0x20, "HEAT_PUMP_CONTROL", null, false),
+            RuleStatus(0x40, "BOILER_CONTROL", null, false)
         )
         verify { crcService.calculateCRC(any()) }
         verify { crcService.checkCrc(any()) }

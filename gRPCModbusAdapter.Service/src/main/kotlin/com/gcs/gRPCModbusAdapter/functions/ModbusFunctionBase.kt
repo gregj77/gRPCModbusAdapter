@@ -37,9 +37,11 @@ abstract class ModbusFunctionBase<in TArgs : FunctionArgs, TResult : Any>(
 
     fun execute(args: TArgs): Mono<TResult> {
         val id = executionId.incrementAndGet()
-        logger.debug { "[$id] preparing message for ${args.deviceId} to query ${args.registerId} ..." }
+        val requestContext = args.requestDescription.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
+        logger.debug { "[$id] preparing message for ${args.deviceId} to query ${args.registerId}$requestContext ..." }
         val request = args.toMessage { crcService.calculateCRC(it) }
-        logger.debug { "[$id] message for ${args.deviceId} to query ${args.registerId} - calculated ${request.size} bytes" }
+        logger.debug { "[$id] message for ${args.deviceId} to query ${args.registerId}$requestContext - calculated ${request.size} bytes" }
+        logger.trace { "[$id] ${args.deviceId}.${args.registerId} request frame [${request.size} bytes]: ${request.toHexString()}" }
         val response = ByteArray(responseMessageSize)
         val start = Instant.now().toEpochMilli()
         val readValue = AtomicReference<Any>()
@@ -67,12 +69,13 @@ abstract class ModbusFunctionBase<in TArgs : FunctionArgs, TResult : Any>(
                 }
                 if (shouldLog) {
                     val stop = Instant.now().toEpochMilli()
-                    logger.info { "[$id] ${args.deviceId}.${args.registerId} function $functionName - completed with '$signalType$responsePayload' after ${stop - start} ms" }
+                    logger.info { "[$id] ${args.deviceId}.${args.registerId} function $functionName$requestContext - completed with '$signalType$responsePayload' after ${stop - start} ms" }
                 }
             }
     }
 
     private fun extractOrThrow(id: Int, args: TArgs, response: ByteArray, readValue: AtomicReference<Any>): Mono<TResult> {
+        logger.trace { "[$id] ${args.deviceId}.${args.registerId} response frame [${response.size} bytes]: ${response.toHexString()}" }
         if (crcService.checkCrc(response)) {
 
             if (!args.responseDeviceMatchesRequest(response)) {

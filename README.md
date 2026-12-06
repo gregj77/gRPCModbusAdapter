@@ -31,6 +31,7 @@ subscribes over gRPC.
   - [Go API](#go-api)
 - [Consuming the API](#consuming-the-api)
 - [Configuring devices](#configuring-devices)
+- [Debugging Modbus traffic](#debugging-modbus-traffic)
 - [Extending the adapter](#extending-the-adapter)
   - [Add a new device](#1-add-a-new-device)
   - [Add a health check for a device](#2-add-a-health-check-for-a-device)
@@ -141,8 +142,6 @@ message Command {
     int32 intPayload = 3;           // scalar commands (energy balance, config reset)
     StringList items = 4;           // list payloads (rule names)
     ConfigWrite configWrite = 5;    // { paramName, value } for named config writes
-    BoilerSetpoint boilerSetpoint = 6; // typed setpoint for CONTROL_WATER_TEMPERATURE
-    bool boolPayload = 7;           // boolean payload for HEAT_PUMP_OVERRIDE
   }
 }
 
@@ -180,7 +179,7 @@ Generated types live in `com.gcs.gRPCModbusAdapter.service`:
 | `ModbusDeviceServiceGrpc` | `newBlockingStub(channel)` / `newStub(channel)` + `ModbusDeviceServiceImplBase` (server side). |
 | `Query`, `DeviceRequest`, `Request`, `DeviceFunction` | read subscription request. |
 | `Response` | streamed data point. |
-| `Command`, `DeviceCommand`, `StringList`, `ConfigWrite`, `BoilerSetpoint`, `CommandResponse` | commands. |
+| `Command`, `DeviceCommand`, `StringList`, `ConfigWrite`, `CommandResponse` | commands. |
 
 ### Go API
 
@@ -210,8 +209,8 @@ grpcurl --plaintext -d '{"request":[{"deviceName":"WaterTank","readRequests":[{"
 grpcurl --plaintext -d '{"request":[{"deviceName":"MainMeter","readRequests":[{"functionName":"CURRENT_POWER","readIntervalInSeconds":5}]}]}' \
   localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.subscribeForDeviceData
 
-# send a command (heat pump on)
-grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"HEAT_PUMP_OVERRIDE","boolPayload":true}' \
+# send a command (set the enabled-rules policy - all rules in one mask)
+grpcurl --plaintext -d '{"deviceName":"WaterTank","command":"UPDATE_WATER_TANK_RULES","items":{"item":["MIN_TEMPERATURE","HIGH_PRODUCTION_YIELD","LOW_TEMPERATURE_BOOST","HEAT_PUMP_CONTROL","BOILER_CONTROL"]}}' \
   localhost:9090 com.gcs.gRPCModbusAdapter.service.ModbusDeviceService.writeDeviceCommand
 ```
 
@@ -248,11 +247,11 @@ while (stream.hasNext()) {
                        + r.getValue() + " " + r.getUnit());
 }
 
-// --- write: heat pump on ----------------------------------------------------
+// --- write: feed the PV energy balance (-700 W = exporting) -----------------
 CommandResponse resp = blocking.writeDeviceCommand(Command.newBuilder()
     .setDeviceName("WaterTank")
-    .setCommand(DeviceCommand.HEAT_PUMP_OVERRIDE)
-    .setBoolPayload(true)
+    .setCommand(DeviceCommand.NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE)
+    .setIntPayload(-700)
     .build());
 System.out.println("success=" + resp.getSuccess());
 ```
@@ -280,11 +279,11 @@ for {
     fmt.Println(r.DeviceName, r.FunctionName, r.Value, r.Unit)
 }
 
-// write: heat pump on
+// write: feed the PV energy balance (-700 W = exporting)
 resp, _ := client.WriteDeviceCommand(ctx, &grpc2modbus.Command{
     DeviceName: "WaterTank",
-    Command:    grpc2modbus.DeviceCommand_HEAT_PUMP_OVERRIDE,
-    Payload:    &grpc2modbus.Command_BoolPayload{BoolPayload: true},
+    Command:    grpc2modbus.DeviceCommand_NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE,
+    Payload:    &grpc2modbus.Command_IntPayload{IntPayload: -700},
 })
 fmt.Println("success =", resp.GetSuccess())
 ```
@@ -325,10 +324,11 @@ devices:
       id: 77                     # Modbus slave id (>= 1, unique across devices)
       serialPort: COM3           # must reference a port above
       deviceFunctions: [WATER_TANK_COMBINED_STATUS, WATER_TANK_ACTIVE_RULES, WATER_TANK_ENABLED_RULES,
-                        WATER_TANK_MIN_TEMP_CFG, WATER_TANK_HIGH_PROD_CFG, WATER_TANK_LOW_TEMP_BOOST_CFG,
-                        WATER_TANK_DISPLAY_CFG, WATER_TANK_BOILER_CFG]
+                        WATER_TANK_MIN_TEMP_CFG, WATER_TANK_HIGH_PROD_CFG, WATER_TANK_HOT_WATER_BOOST_CFG,
+                        WATER_TANK_LOW_TEMP_BOOST_CFG, WATER_TANK_DISPLAY_CFG, WATER_TANK_BOILER_CFG,
+                        WATER_TANK_SYSTEM_CFG]
       deviceCommands: [UPDATE_WATER_TANK_RULES, NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE, WRITE_WATER_TANK_CFG,
-                       RESET_WATER_TANK_CFG, CONTROL_WATER_TEMPERATURE, HEAT_PUMP_OVERRIDE]
+                       RESET_WATER_TANK_CFG]
 ```
 
 Field rules (enforced at startup — an invalid config fails fast with a
@@ -364,20 +364,25 @@ not reuse a name from `devices.entries`; `watertank` is a standalone alternative
 | `DEVICE_ID` | reads the slave id (used by the health check). |
 | `TOTAL_POWER`, `EXPORT_POWER`, `IMPORT_POWER`, `CURRENT_POWER` | energy-meter registers (kWh / W). |
 | `CURRENT_VOLTAGE_PHASE1..3`, `CURRENT_AMPERAGE_PHASE1..3` | per-phase voltage (V) / current (A). |
-| `WATER_TANK_COMBINED_STATUS` | top+bottom temperature and boiler output + heat pump relay (JSON). |
-| `WATER_TANK_ACTIVE_RULES`, `WATER_TANK_ENABLED_RULES` | rule masks as JSON. |
-| `WATER_TANK_MIN_TEMP_CFG`, `..._HIGH_PROD_CFG`, `..._LOW_TEMP_BOOST_CFG`, `..._DISPLAY_CFG`, `..._BOILER_CFG` | config groups as JSON. |
+| `WATER_TANK_COMBINED_STATUS` | full input bank 0..27 (JSON): both temperatures, boiler setpoint / given-to-boiler, heat-pump relay + request count, heating progress, running/enabled masks, config-override mask + write status, per-rule states and the last rejected command. |
+| `WATER_TANK_ACTIVE_RULES`, `WATER_TANK_ENABLED_RULES` | running / enabled rule masks as JSON. |
+| `WATER_TANK_MIN_TEMP_CFG`, `..._HIGH_PROD_CFG`, `..._HOT_WATER_BOOST_CFG`, `..._LOW_TEMP_BOOST_CFG`, `..._DISPLAY_CFG`, `..._BOILER_CFG`, `..._SYSTEM_CFG` | config groups as JSON. |
 
 `deviceCommands` values come from `DeviceCommand` (`devices/DeviceFunction.kt`):
 
 | Value | Payload | Description |
 | :--- | :--- | :--- |
-| `UPDATE_WATER_TANK_RULES` | `items` (rule names) | set the enabled-rules mask. |
+| `UPDATE_WATER_TANK_RULES` | `items` (rule names) | set the enabled-rules policy mask (all rules in one message). |
+| `TRIGGER_WATER_TANK_RULES` | `items` (rule names) | start the rules now (`CMD_TRIGGER_RULE`, enabling them if needed). |
+| `CANCEL_WATER_TANK_RULES` | `items` (rule names) | stop the rules but keep them enabled (`CMD_CANCEL_RULE` → `Idle`). |
 | `NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE` | `intPayload` (W, signed) | feed the PV/energy balance. |
 | `WRITE_WATER_TANK_CFG` | `configWrite` | write a named config parameter. |
-| `RESET_WATER_TANK_CFG` | `intPayload` (rule mask) | reset config overrides to defaults. |
-| `CONTROL_WATER_TEMPERATURE` | `boilerSetpoint` | boiler output temperature (analog, `90` = OFF). |
-| `HEAT_PUMP_OVERRIDE` | `boolPayload` | heat pump relay on/off. |
+| `RESET_WATER_TANK_CFG` | `intPayload` (config group mask) | reset config overrides to defaults. |
+
+> The controller has **no direct boiler/heat-pump override**: it drives the hardware only
+> through the aggregator rules (`HEAT_PUMP_CONTROL` = `1<<5`, `BOILER_CONTROL` = `1<<6`),
+> which are enabled/disabled with `UPDATE_WATER_TANK_RULES`. See the controller's
+> `communication_interface.md` §3.
 
 ### Water-tank config parameters (`WRITE_WATER_TANK_CFG`)
 
@@ -389,14 +394,66 @@ not reuse a name from `devices.entries`; `watertank` is a standalone alternative
 | `minTempTrigger`, `minTempTarget` | 200, 201 | uint8 | `{"paramName":"minTempTarget","value":55}` |
 | `highProdMaxTank`, `highProdMinRunTime`, `highProdConfirmationTime`, `highProdWatchdogTimeout` | 208-211 | uint8 | |
 | `highProdPvThreshold` | 212 | int16 | `{"paramName":"highProdPvThreshold","value":-750}` |
-| `highProdImportLimit` | 213 | uint16 | |
+| `highProdImportLimit` | 213 | int16 | |
+| `hotWaterBoostTarget` | 216 | uint8 | |
 | `lowTempBoostTrigger`, `lowTempBoostTarget` | 232, 233 | uint8 | |
-| `displayTopColdMedium`, `displayTopMediumHigh`, `displayBottomColdMedium`, `displayBottomMediumHigh` | 240-243 | uint8 | |
-| `boilerSensorTimeout`, `boilerEfficiencyTimeout` | 320, 321 | uint8 | |
+| `boilerSensorTimeout`, `boilerEfficiencyTimeout`, `boilerHeatOffset` | 248-250 | uint8 | |
+| `displayTopColdMedium`, `displayTopMediumHigh`, `displayBottomColdMedium`, `displayBottomMediumHigh` | 328-331 | uint8 | |
+| `systemTopSensorOffset`, `systemBottomSensorOffset` | 332, 333 | int16 | `{"paramName":"systemTopSensorOffset","value":5}` |
+| `systemLogLevel` | 334 | uint8 | |
 
 > The `mock` profile uses `test-devices.entries` instead of `ports`/`devices` and
 > serves values from in-memory logic handlers
 > (`devices/mock/*`), which is handy for UI/client development without hardware.
+
+---
+
+## Debugging Modbus traffic
+
+Every read/command is logged by [`ModbusFunctionBase`](gRPCModbusAdapter.Service/src/main/kotlin/com/gcs/gRPCModbusAdapter/functions/ModbusFunctionBase.kt)
+with a monotonic execution id (`[n]`). Write commands that carry a payload append a
+human-readable summary of the request, so you can see **what** was asked for without
+decoding the frame:
+
+```
+[510] 77.WATER_TANK_CMD_CONTROL function UpdateWaterTankRules - completed with 'onComplete (true)' after 143 ms
+[341] 77.WATER_TANK_CMD_CONTROL function NotifyWaterTankWithEnergyBalance - completed with 'onComplete (true)' after 130 ms
+```
+
+`onComplete (true)` only means the Modbus write was **acknowledged** by the controller
+(`extractValue` checks the `0x10` function-code echo) — it does **not** prove the relay or
+boiler physically moved. The controller only drives the hardware while the aggregator rules
+(`HEAT_PUMP_CONTROL` = `1<<5`, `BOILER_CONTROL` = `1<<6`) are enabled; without them a
+demand is accepted but ignored. See [smoketest.md](smoketest.md).
+
+### Log levels
+
+| Level | What you get |
+| :--- | :--- |
+| `INFO` (default) | orchestration lines plus the `[n] ... completed ...` summary, including the requested parameter for write commands. |
+| `DEBUG` | adds the assembled message ("calculated N bytes") and the decoded response of every exchange. |
+| `TRACE` | adds the raw serialized request **and** response frames (space-separated hex). |
+
+Enable it at runtime (no rebuild). The `debug` profile already sets `DEBUG` for the
+`functions` package; add `--logging.level.com.gcs.gRPCModbusAdapter.functions=TRACE` to
+also dump the frames:
+
+```powershell
+java -jar gRPCModbusAdapter.Service\target\grpc-modbus-adapter-LOCAL-SNAPSHOT.jar `
+  --spring.profiles.active=debug `
+  --logging.level.com.gcs.gRPCModbusAdapter.functions=TRACE
+```
+
+Example TRACE output for a rules-mask command (`register 1000 = commandId`, `1001-1002 = 32-bit rule mask`):
+
+```
+[n] 77.WATER_TANK_CMD_CONTROL request  frame [13 bytes]: 4d 10 03 e8 00 03 06 00 01 00 00 00 73 ...
+[n] 77.WATER_TANK_CMD_CONTROL response frame [ 8 bytes]: 4d 10 03 e8 00 03 ...
+```
+
+> The `ExtendedLogging` profile (`--spring.profiles.active=...,ExtendedLogging`) writes the
+> same frames as JSON `{"request":"..","response":".."}` lines to `/var/log/app/rs485.log`
+> (see `CommunicationLoggerImpl`).
 
 ---
 
@@ -605,12 +662,12 @@ internal val NativeCommands = mapOf(
 
 **f) Payload routing (only for a new payload type)** — `ModbusServiceImpl`
 translates the proto `oneof` into the internal payload `Any`. Existing cases cover
-`intPayload`, `items`, `configWrite`, `boilerSetpoint` and `boolPayload`. If your
-command needs a *new* payload shape, add it to the `Command.oneof` in the proto
-and a branch in `ModbusServiceImpl.writeDeviceCommandInternal`:
+`intPayload`, `items` and `configWrite`. If your command needs a *new* payload shape,
+add it to the `Command.oneof` in the proto and a branch in
+`ModbusServiceImpl.writeDeviceCommandInternal`:
 ```kotlin
 Command.PayloadCase.INTPAYLOAD -> request.intPayload          // -> data as Int
-Command.PayloadCase.BOOLPAYLOAD -> request.boolPayload        // -> data as Boolean
+Command.PayloadCase.ITEMS      -> request.items.itemList.map { it }  // -> data as List<String>
 ```
 
 **g) Enable it on the device** — add `SET_MAX_POWER` to that device's

@@ -4,15 +4,13 @@ import com.gcs.gRPCModbusAdapter.functions.args.RegisterId
 
 enum class ParamWidth {
     UINT8,
-    INT16,
-    UINT16
+    INT16
 }
 
 data class ParamDef(val registerId: RegisterId, val width: ParamWidth) {
     fun encode(value: Int): Int = when (width) {
         ParamWidth.UINT8 -> value and 0xFF
         ParamWidth.INT16 -> value and 0xFFFF
-        ParamWidth.UINT16 -> value and 0xFFFF
     }
 }
 
@@ -25,7 +23,8 @@ object WaterTankParamRegistry {
         "highProdConfirmationTime" to ParamDef(RegisterId.HIGH_PROD_CONFIRMATION_TIME, ParamWidth.UINT8),
         "highProdWatchdogTimeout" to ParamDef(RegisterId.HIGH_PROD_WATCHDOG_TIMEOUT, ParamWidth.UINT8),
         "highProdPvThreshold" to ParamDef(RegisterId.HIGH_PROD_PV_THRESHOLD, ParamWidth.INT16),
-        "highProdImportLimit" to ParamDef(RegisterId.HIGH_PROD_IMPORT_LIMIT, ParamWidth.UINT16),
+        "highProdImportLimit" to ParamDef(RegisterId.HIGH_PROD_IMPORT_LIMIT, ParamWidth.INT16),
+        "hotWaterBoostTarget" to ParamDef(RegisterId.HOT_WATER_BOOST_TARGET, ParamWidth.UINT8),
         "lowTempBoostTrigger" to ParamDef(RegisterId.LOW_TEMP_BOOST_TRIGGER, ParamWidth.UINT8),
         "lowTempBoostTarget" to ParamDef(RegisterId.LOW_TEMP_BOOST_TARGET, ParamWidth.UINT8),
         "displayTopColdMedium" to ParamDef(RegisterId.DISPLAY_TOP_COLD_MEDIUM, ParamWidth.UINT8),
@@ -34,6 +33,10 @@ object WaterTankParamRegistry {
         "displayBottomMediumHigh" to ParamDef(RegisterId.DISPLAY_BOTTOM_MEDIUM_HIGH, ParamWidth.UINT8),
         "boilerSensorTimeout" to ParamDef(RegisterId.BOILER_SENSOR_TIMEOUT, ParamWidth.UINT8),
         "boilerEfficiencyTimeout" to ParamDef(RegisterId.BOILER_EFFICIENCY_TIMEOUT, ParamWidth.UINT8),
+        "boilerHeatOffset" to ParamDef(RegisterId.BOILER_HEAT_OFFSET, ParamWidth.UINT8),
+        "systemTopSensorOffset" to ParamDef(RegisterId.SYSTEM_TOP_SENSOR_OFFSET, ParamWidth.INT16),
+        "systemBottomSensorOffset" to ParamDef(RegisterId.SYSTEM_BOTTOM_SENSOR_OFFSET, ParamWidth.INT16),
+        "systemLogLevel" to ParamDef(RegisterId.SYSTEM_LOG_LEVEL, ParamWidth.UINT8),
     )
 
     fun lookup(name: String): ParamDef =

@@ -19,6 +19,11 @@ data class HighProdConfig(
 )
 
 @Serializable
+data class HotWaterBoostConfig(
+    val target: Int
+)
+
+@Serializable
 data class LowTempBoostConfig(
     val trigger: Int,
     val target: Int
@@ -39,5 +44,17 @@ data class DisplayConfig(
 @Serializable
 data class BoilerControlConfig(
     val sensorTimeoutMin: Int,
-    val efficiencyTimeoutMin: Int
+    val efficiencyTimeoutMin: Int,
+    /** Emulated NTC value fed to the boiler = top probe - this offset (register 250). */
+    val heatOffset: Int
+)
+
+@Serializable
+data class SystemConfig(
+    /** Top probe calibration offset in 0.1 C (register 332, signed). */
+    val topSensorOffset: Int,
+    /** Bottom probe calibration offset in 0.1 C (register 333, signed). */
+    val bottomSensorOffset: Int,
+    /** ArduinoLog verbosity on the debug console (register 334, 0..6). */
+    val logLevel: Int
 )

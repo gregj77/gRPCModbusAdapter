@@ -24,7 +24,7 @@ internal class WriteSingleRegisterFunctionArgsTest {
         val message = victim.toMessage()
 
         assertThat(message.copyOfRange(0, 6)).containsExactly(
-            0x4D.toByte(), 0x06.toByte(), 0x01.toByte(), 0x40.toByte(), 0xFF.toByte(), 0xFF.toByte())
+            0x4D.toByte(), 0x06.toByte(), 0x00.toByte(), 0xF8.toByte(), 0xFF.toByte(), 0xFF.toByte())
     }
 
     @Test
