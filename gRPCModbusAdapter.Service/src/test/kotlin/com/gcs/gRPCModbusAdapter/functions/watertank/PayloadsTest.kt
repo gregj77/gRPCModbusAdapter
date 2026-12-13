@@ -26,12 +26,13 @@ internal class PayloadsTest {
     fun `fromMasks populates both the running and enabled fields`() {
         val rules = RuleType.fromMasks(runningMask = 0x0063, enabledMask = 0x0073)
 
-        assertThat(rules).hasSize(7)
+        assertThat(rules).hasSize(8)
         assertThat(rules.first { it.name == "MIN_TEMPERATURE" }).isEqualTo(RuleStatus(1, "MIN_TEMPERATURE", true, true))
         assertThat(rules.first { it.name == "LOW_TEMPERATURE_BOOST" }).isEqualTo(RuleStatus(16, "LOW_TEMPERATURE_BOOST", false, true))
         assertThat(rules.first { it.name == "LEGIONELLA" }).isEqualTo(RuleStatus(8, "LEGIONELLA", false, false))
         assertThat(rules.first { it.name == "HEAT_PUMP_CONTROL" }).isEqualTo(RuleStatus(0x20, "HEAT_PUMP_CONTROL", true, true))
         assertThat(rules.first { it.name == "BOILER_CONTROL" }).isEqualTo(RuleStatus(0x40, "BOILER_CONTROL", true, true))
+        assertThat(rules.first { it.name == "DEBUG_OVERRIDE" }).isEqualTo(RuleStatus(0x80, "DEBUG_OVERRIDE", false, false))
     }
 
     @Test
@@ -43,6 +44,7 @@ internal class PayloadsTest {
         assertThat(RuleType.LOW_TEMPERATURE_BOOST.bit).isEqualTo(16)
         assertThat(RuleType.HEAT_PUMP_CONTROL.bit).isEqualTo(0x20)
         assertThat(RuleType.BOILER_CONTROL.bit).isEqualTo(0x40)
+        assertThat(RuleType.DEBUG_OVERRIDE.bit).isEqualTo(0x80)
     }
 
     @Test

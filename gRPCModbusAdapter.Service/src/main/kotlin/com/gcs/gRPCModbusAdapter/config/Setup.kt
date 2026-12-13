@@ -18,6 +18,16 @@ class Setup {
     private val logger = KotlinLogging.logger {}
     private val portInternalCloseStore: ConcurrentHashMap<String, () -> Unit> = ConcurrentHashMap()
 
+    /**
+     * Single-threaded scheduler that serialises ALL serial-port traffic: every write and read is
+     * published onto this one thread (`publishOn` in the driver), so a port is only ever touched
+     * by a single thread regardless of who submits the request (timer, gRPC call, health check).
+     * It is created here - rather than via the shared [Schedulers.single] - so it is a dedicated
+     * worker named "rs485driver", unrelated code cannot starve the bus, and it can be disposed on
+     * shutdown.
+     */
+    private val serialScheduler: Scheduler = Schedulers.newSingle("rs485driver", true)
+
     @Bean
     fun serialPortFactory(commPorts: () -> Array<CommPortIdentifier>): (String) -> RXTXPort {
         return { portName ->
@@ -80,11 +90,10 @@ class Setup {
     }
 
     @Bean
-    fun scheduler(): Scheduler {
-        return Schedulers.single()
-    }
+    fun scheduler(): Scheduler = serialScheduler
 
     @PreDestroy
     fun cleanup() {
+        serialScheduler.dispose()
     }
 }

@@ -18,6 +18,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.pow
 
 
 interface ModbusFunction {
@@ -56,7 +57,7 @@ abstract class ModbusFunctionBase<in TArgs : FunctionArgs, TResult : Any>(
         }
             .flatMap { extractOrThrow(id, args, it, readValue) }
             .retryWhen(createRetryStrategy(id))
-            .timeout(Duration.ofSeconds(5), scheduler)
+            .timeout(RESPONSE_TIMEOUT, scheduler)
             .doFinally {signalType ->
                 var responsePayload: String = ""
                 val shouldLog  = when (signalType) {
@@ -95,21 +96,54 @@ abstract class ModbusFunctionBase<in TArgs : FunctionArgs, TResult : Any>(
 
     protected abstract fun extractValue(response: ByteArray): TResult
 
-    private fun createRetryStrategy(id : Int): Retry {
+    private fun createRetryStrategy(id: Int): Retry {
         return Retry.from { companion: Flux<RetrySignal> ->
             companion.flatMap { retrySignal ->
                 val retries = retrySignal.totalRetries()
                 val failure = retrySignal.failure()
 
-                if (retries < 2 && (failure is CheckError || failure is SerialPortTimeoutException)) {
-                    logger.debug { "[$id] retrying request due to '${failure.message}' error" }
-                    Mono.delay(Duration.ofMillis(100L)).thenReturn(retrySignal)
-                } else{
-                    logger.warn { "[$id] retry quota exceeded - aborting call" }
+                if (retries < MAX_RETRIES && (failure is CheckError || failure is SerialPortTimeoutException)) {
+                    val delay = retryDelayMillis(retries)
+                    logger.debug { "[$id] transient '${failure.message}' - retrying (attempt ${retries + 2} of ${MAX_RETRIES + 1}) in ${delay} ms" }
+                    Mono.delay(Duration.ofMillis(delay)).thenReturn(retrySignal)
+                } else {
+                    logger.warn { "[$id] retry quota exceeded after ${retries + 1} attempt(s) - aborting call" }
                     Mono.error(Exceptions.retryExhausted("retries exhausted", failure))
                 }
             }
         }
+    }
+
+    /**
+     * Exponential back-off between retries. A single dropped RS-485 frame usually clears within a
+     * couple of hundred milliseconds, so spreading the attempts apart gives the bus time to settle
+     * instead of hammering it back-to-back.
+     */
+    private fun retryDelayMillis(retry: Long): Long {
+        val delay = INITIAL_RETRY_DELAY_MS * RETRY_DELAY_MULTIPLIER.pow(retry.toInt())
+        return delay.toLong().coerceAtMost(MAX_RETRY_DELAY_MS)
+    }
+
+    companion object {
+        /** Retries after the first transmission (so at most [MAX_RETRIES] + 1 frames are sent). */
+        const val MAX_RETRIES = 3
+
+        /** Delay before the first retry. */
+        const val INITIAL_RETRY_DELAY_MS = 300L
+
+        /** Every retry waits this many times longer than the previous one. */
+        const val RETRY_DELAY_MULTIPLIER = 2.0
+
+        /** Upper bound for the back-off delay. */
+        const val MAX_RETRY_DELAY_MS = 1_500L
+
+        /**
+         * Overall budget for all attempts. It must stay comfortably above the sum of the
+         * per-attempt read time (the driver's MAX_RETRIES_ON_TIMEOUT * READ_WAIT_TIMEOUT) plus the
+         * back-off delays, otherwise the outer timeout fires before the last retry completes and
+         * the (otherwise recoverable) reading is lost.
+         */
+        val RESPONSE_TIMEOUT: Duration = Duration.ofSeconds(10)
     }
 }
 

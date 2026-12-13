@@ -44,12 +44,13 @@ internal class ReadRuleStateFunctionTest {
         assertThat(decoded.runningRulesMask).isEqualTo(0x0033)
         assertThat(decoded.enabledRulesMask).isEqualTo(0x0073)
 
-        assertThat(decoded.ruleStates).hasSize(7)
+        assertThat(decoded.ruleStates).hasSize(8)
         assertThat(decoded.ruleStates.first { it.name == "MIN_TEMPERATURE" }.state).isEqualTo(RuleStateValue.RUNNING)
         assertThat(decoded.ruleStates.first { it.name == "HOT_WATER_BOOST" }.state).isEqualTo(RuleStateValue.DISABLED)
         assertThat(decoded.ruleStates.first { it.name == "LEGIONELLA" }.state).isEqualTo(RuleStateValue.COMPLETED)
         assertThat(decoded.ruleStates.first { it.name == "LOW_TEMPERATURE_BOOST" }.state).isEqualTo(RuleStateValue.TRIPPED)
         assertThat(decoded.ruleStates.first { it.name == "BOILER_CONTROL" }.state).isEqualTo(RuleStateValue.RUNNING)
+        assertThat(decoded.ruleStates.first { it.name == "DEBUG_OVERRIDE" }.state).isEqualTo(RuleStateValue.DISABLED)
 
         verify { crcService.calculateCRC(any()) }
         verify { crcService.checkCrc(any()) }

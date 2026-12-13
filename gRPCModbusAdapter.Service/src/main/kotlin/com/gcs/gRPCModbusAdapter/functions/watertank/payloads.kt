@@ -58,7 +58,15 @@ enum class RuleType(val bit: Int) {
     LEGIONELLA(8),
     LOW_TEMPERATURE_BOOST(16),
     HEAT_PUMP_CONTROL(0x20),
-    BOILER_CONTROL(0x40);
+    BOILER_CONTROL(0x40),
+
+    /**
+     * Manual debug override (DebugRule, bit 7). Not an automation rule: writing a rule
+     * mask that contains only this bit takes exclusive control of the hardware (every
+     * other rule is disabled) and drives the pot (register 256) and relay (register 257)
+     * directly. Set its values with WRITE_WATER_TANK_CFG (`debugPotStep`, `debugRelayState`).
+     */
+    DEBUG_OVERRIDE(0x80);
 
     companion object {
         /**

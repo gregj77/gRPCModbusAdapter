@@ -40,5 +40,11 @@ enum class RegisterId(val value: Int) {
     DISPLAY_BOTTOM_MEDIUM_HIGH(331),
     SYSTEM_TOP_SENSOR_OFFSET(332),
     SYSTEM_BOTTOM_SENSOR_OFFSET(333),
-    SYSTEM_LOG_LEVEL(334);
+    SYSTEM_LOG_LEVEL(334),
+
+    // DebugRule manual override (bit 7). Applied only while DebugRule owns the
+    // hardware (rule name "DEBUG_OVERRIDE" in the rules mask); see the water tank
+    // communication_interface.md. 256 = raw MCP41010 pot step 0..255, 257 = relay 0/1.
+    DEBUG_POT_STEP(256),
+    DEBUG_RELAY_STATE(257);
 }

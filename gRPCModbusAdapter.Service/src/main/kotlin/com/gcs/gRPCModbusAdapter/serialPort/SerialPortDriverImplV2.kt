@@ -31,10 +31,20 @@ class SerialPortDriverImplV2(
     private val readBytesCounter: Counter,
 ) : SerialPortDriver {
     private val logger = KotlinLogging.logger {}
-    private val requestsStream = Sinks.many().unicast().onBackpressureError<Triple<Int, ByteArray, FluxSink<Byte>>>()
     private val id = AtomicInteger(0)
     private val running = AtomicBoolean(false)
 
+    /**
+     * The command stream is re-created on every (re)initialisation of the port. A unicast
+     * sink allows a single subscriber only, so a fresh instance is required each time the
+     * driver reopens the underlying port (e.g. after a USB serial disconnect).
+     */
+    @Volatile
+    private var requestsStream: Sinks.Many<Triple<Int, ByteArray, FluxSink<Byte>>> =
+        Sinks.many().unicast().onBackpressureError()
+
+    // Written on the serial thread (rs485driver-1) and read by health() from the HTTP thread.
+    @Volatile
     private var lastError: String? = null
     private val subscription: Disposable
     private val lock: Monitor = Monitor()
@@ -47,6 +57,25 @@ class SerialPortDriverImplV2(
 
     init {
         subscription = Flux.create<Unit> { observer ->
+            // Called when the underlying port dies for good (e.g. the USB serial adapter was
+            // disconnected - "disabled by hub (EMI?)" - or a write returned short because the
+            // file descriptor became invalid). By erroring the create-observer the retryWhen
+            // below tears the current subscription down and re-opens the port, instead of
+            // leaving it permanently dead. The signal is deferred to the scheduler so that we
+            // never error the observer from inside a command handler owned by the very
+            // subscription we are about to tear down.
+            val onFatalPortError: (Throwable) -> Unit = { cause ->
+                logger.warn { "$name - fatal port error - re-initialising the port: ${cause.message}" }
+                lastError = "port error - ${cause.message}"
+                running.set(false)
+                try {
+                    scheduler.schedule { if (!observer.isCancelled) observer.error(cause) }
+                } catch (err: Exception) {
+                    logger.debug { "$name - could not schedule re-init (${err.message}); signalling directly" }
+                    runCatching { observer.error(cause) }
+                }
+            }
+
             try {
                 logger.debug { "initializing serial port [${scheduler.now(TimeUnit.SECONDS)}]" }
                 val serialPort = serialPortFactory(cfg.name)
@@ -63,11 +92,14 @@ class SerialPortDriverImplV2(
                     }
                 }
 
-                val commandStreamToken = requestsStream
+                val stream = Sinks.many().unicast().onBackpressureError<Triple<Int, ByteArray, FluxSink<Byte>>>()
+                requestsStream = stream
+
+                val commandStreamToken = stream
                     .asFlux()
                     .publishOn(scheduler)
                     .handle<Unit> { it, sink ->
-                        processRequest(serialPort, it.first, it.second, it.third, sink)
+                        processRequest(serialPort, it.first, it.second, it.third, sink, onFatalPortError)
                     }
                     .subscribe()
 
@@ -138,12 +170,13 @@ class SerialPortDriverImplV2(
         cmdId: Int,
         bytes: ByteArray,
         responseOutStream: FluxSink<Byte>,
-        processingComplete: SynchronousSink<Unit>
+        processingComplete: SynchronousSink<Unit>,
+        onFatalPortError: (Throwable) -> Unit
     ) {
         lock.enterInterruptibly()
 
         try {
-            logger.debug { "$name - about to execute command $id... [${bytes.size} bytes]" }
+            logger.debug { "$name - about to execute command $cmdId... [${bytes.size} bytes]" }
 
             port.flushIOBuffers()
 
@@ -151,9 +184,16 @@ class SerialPortDriverImplV2(
             writtenBytesCounter.increment(writtenBytes.toDouble())
 
             if (writtenBytes != bytes.size) {
-                val msg = "$name - could not write all required bytes for command $cmdId"
+                // A short write means the underlying file descriptor is unusable - typically the
+                // USB serial adapter was disconnected (dmesg: "disabled by hub (EMI?)"). Ask the
+                // driver to re-open the port instead of leaving it permanently dead.
+                val msg = "$name - could not write all required bytes for command $cmdId (wrote $writtenBytes/${bytes.size})"
                 logger.warn { msg }
                 responseOutStream.error(Exception(msg))
+                // Close the dead descriptor here: onCleanup is guarded by isRunning, which the
+                // fatal-error signal below turns off, so it would skip closing this port.
+                runCatching { port.closePort() }
+                onFatalPortError(RetryableException("$name - port write failed (wrote $writtenBytes/${bytes.size})"))
                 return
             }
 
@@ -186,8 +226,14 @@ class SerialPortDriverImplV2(
                         }
                     }
                     logger.debug { "$name - caller for $cmdId cancelled data collection after collecting $readBytes bytes" }
+                } catch (e: SerialPortIOException) {
+                    logger.warn { "$name - command $cmdId failed with an I/O error - re-initialising the port: ${e.message}" }
+                    responseOutStream.error(e)
+                    runCatching { port.closePort() }
+                    onFatalPortError(RetryableException("$name - I/O error: ${e.message}"))
+                    return
                 } catch (e: Exception) {
-                    logger.warn { "$name - command $id failed to execute with ${e.message} <${e.javaClass.name}>" }
+                    logger.warn { "$name - command $cmdId failed to execute with ${e.message} <${e.javaClass.name}>" }
                     responseOutStream.error(e)
                     return
                 }
@@ -195,16 +241,18 @@ class SerialPortDriverImplV2(
             logger.debug { "$name command $cmdId complete after $timeTaken millis" }
         } finally {
             lock.leave()
-            processingComplete.next(Unit)
+            // The sink may already be terminated when a fatal error is tearing the port down.
+            runCatching { processingComplete.next(Unit) }
         }
     }
 
     private fun onCleanup(commandHandlerToken: Disposable, serialPort: SerialPort) {
         commandHandlerToken.dispose()
         running.set(false)
-        with (serialPort) {
-            removeDataListener()
-            closePort()
+        with(serialPort) {
+            // The device may already be gone - closing a dead port must not break re-init.
+            runCatching { removeDataListener() }
+            runCatching { closePort() }
         }
     }
 

@@ -27,3 +27,4 @@ target/
 .mvn/
 
 bash_utils/protoc_install/*
+__pycache__/

@@ -8,8 +8,16 @@ import org.junit.jupiter.api.assertThrows
 internal class ParamRegistryTest {
 
     @Test
-    fun `registry contains all twenty one parameters`() {
-        assertThat(WaterTankParamRegistry.parameters).hasSize(21)
+    fun `registry contains all twenty three parameters`() {
+        assertThat(WaterTankParamRegistry.parameters).hasSize(23)
+    }
+
+    @Test
+    fun `debug override parameters map to registers 256 and 257 as uint8`() {
+        assertThat(WaterTankParamRegistry.lookup("debugPotStep"))
+            .isEqualTo(ParamDef(RegisterId.DEBUG_POT_STEP, ParamWidth.UINT8))
+        assertThat(WaterTankParamRegistry.lookup("debugRelayState"))
+            .isEqualTo(ParamDef(RegisterId.DEBUG_RELAY_STATE, ParamWidth.UINT8))
     }
 
     @Test

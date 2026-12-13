@@ -380,10 +380,15 @@ not reuse a name from `devices.entries`; `watertank` is a standalone alternative
 | `WRITE_WATER_TANK_CFG` | `configWrite` | write a named config parameter. |
 | `RESET_WATER_TANK_CFG` | `intPayload` (config group mask) | reset config overrides to defaults. |
 
-> The controller has **no direct boiler/heat-pump override**: it drives the hardware only
+> Normal operation has **no direct boiler/heat-pump override**: the hardware is driven only
 > through the aggregator rules (`HEAT_PUMP_CONTROL` = `1<<5`, `BOILER_CONTROL` = `1<<6`),
 > which are enabled/disabled with `UPDATE_WATER_TANK_RULES`. See the controller's
 > `communication_interface.md` §3.
+>
+> The one exception is the **manual debug override** (`DEBUG_OVERRIDE` = `1<<7`): sending a
+> rule mask that contains **only** that bit disables every other rule and hands the pot
+> (holding register `256`) and the heat-pump relay (holding register `257`) to the
+> `debugPotStep` / `debugRelayState` parameters. Release it by sending a mask without the bit.
 
 ### Water-tank config parameters (`WRITE_WATER_TANK_CFG`)
 
@@ -402,6 +407,8 @@ not reuse a name from `devices.entries`; `watertank` is a standalone alternative
 | `displayTopColdMedium`, `displayTopMediumHigh`, `displayBottomColdMedium`, `displayBottomMediumHigh` | 328-331 | uint8 | |
 | `systemTopSensorOffset`, `systemBottomSensorOffset` | 332, 333 | int16 | `{"paramName":"systemTopSensorOffset","value":5}` |
 | `systemLogLevel` | 334 | uint8 | |
+| `debugPotStep` | 256 | uint8 | `{"paramName":"debugPotStep","value":100}` — raw MCP41010 pot step 0…255, applied only while `DEBUG_OVERRIDE` (= `1<<7`) owns the hardware |
+| `debugRelayState` | 257 | uint8 | `{"paramName":"debugRelayState","value":1}` — heat-pump relay 0/1, applied only while `DEBUG_OVERRIDE` owns the hardware |
 
 ### Reading a rule's configuration
 
@@ -529,6 +536,25 @@ Every device is health-checked **out of the box** — no code required:
     "modbusDevices":   { "WaterTank": { "status":"UP" } },
     "managedSerialPorts": { "COM3":    { "status":"UP" } } } }
 ```
+
+> **Port recovery (USB serial disconnect).** If the USB serial adapter is physically
+> disconnected (kernel log: `disabled by hub (EMI?)`, `USB disconnect`) the underlying
+> file descriptor becomes invalid and every write fails with
+> `could not write all required bytes`. The V2 driver now detects this, drops the port
+> and re-opens it (`retryWhen` every 5 s), and the port reports `OUT_OF_SERVICE` in the
+> meantime - so the adapter recovers automatically **as long as the device node is
+> available again**. When the adapter runs inside a container the node may reappear
+> under a different name after re-enumeration (e.g. `ttyUSB0` → `ttyUSB1`); the
+> container then has to be recreated so the device mapping is re-bound (see the udev
+> tip in the project's deployment notes).
+
+> **Transient frame loss.** A single dropped RS-485 frame (collision, bus turnaround, a
+> busy slave) normally recovers on its own: `CheckError` (CRC / device id) and
+> `SerialPortTimeoutException` are retried up to **3** times with an exponential back-off
+> (300 ms → 600 ms → 1200 ms), and every call is bounded by a 10 s `timeout`. Tune
+> `MAX_RETRIES` / `INITIAL_RETRY_DELAY_MS` / `MAX_RETRY_DELAY_MS` / `RESPONSE_TIMEOUT` in
+> `ModbusFunctionBase` if your bus needs longer (keep `RESPONSE_TIMEOUT` above the sum of
+> the attempt times plus the delays).
 
 **To add a *custom* health check** (e.g. "the tank temperature must be sane"),
 add a Spring bean implementing `ReactiveHealthIndicator`. Actuator picks it up

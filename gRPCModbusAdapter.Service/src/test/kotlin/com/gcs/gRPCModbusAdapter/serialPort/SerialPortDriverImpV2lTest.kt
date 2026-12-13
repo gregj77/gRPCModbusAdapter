@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.actuate.health.Status
+import reactor.core.publisher.Flux
 import reactor.core.scheduler.Schedulers
 import reactor.test.scheduler.VirtualTimeScheduler
 import java.io.ByteArrayInputStream
@@ -158,5 +159,43 @@ internal class SerialPortDriverImplV2Test {
 
         victim.dispose()
         assertThat(victim.isRunning).isFalse
+    }
+
+    @Test
+    fun `a failed write re-initialises the port instead of leaving it dead`() {
+        val commPort = mockk<SerialPort>(relaxed = true)
+
+        every { commPort.setComPortParameters(any(), any(), any(), any()) } returns true
+        every { commPort.openPort() } returns true
+        every { commPort.setComPortTimeouts(any(), any(), any()) } returns true
+        every { commPort.inputStream } returns ByteArrayInputStream(ByteArray(0))
+
+        // The very first write fails short - exactly what happens when the USB adapter is gone.
+        var writes = 0
+        every { commPort.writeBytes(any(), any()) } answers {
+            val bytes = firstArg<ByteArray>()
+            writes += 1
+            if (writes == 1) 0 else bytes.size
+        }
+
+        var factoryCalls = 0
+        serialPortFactory = { factoryCalls += 1; commPort }
+
+        val victim = SerialPortDriverImplV2(cfg, scheduler!!, serialPortFactory!!, writeCounter!!, readCounter!!)
+
+        assertThat(victim.isRunning).isTrue
+        assertThat(factoryCalls).isEqualTo(1)
+
+        victim.communicateAsync(ByteArray(3)).onErrorResume { Flux.empty() }.subscribe()
+
+        // let the command run, the write fail and the deferred re-init signal be delivered
+        repeat(4) { scheduler!!.advanceTimeBy(Duration.ofMillis(10)) }
+        // the driver re-opens the port after the retryWhen delay (5 s)
+        scheduler!!.advanceTimeBy(Duration.ofSeconds(6))
+
+        assertThat(factoryCalls).isGreaterThanOrEqualTo(2)
+        assertThat(victim.isRunning).isTrue
+
+        victim.dispose()
     }
 }

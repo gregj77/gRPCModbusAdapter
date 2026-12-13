@@ -51,7 +51,8 @@ internal class ReadRuleMasksFunctionTest {
             RuleStatus(8, "LEGIONELLA", false, false),
             RuleStatus(16, "LOW_TEMPERATURE_BOOST", false, true),
             RuleStatus(0x20, "HEAT_PUMP_CONTROL", true, true),
-            RuleStatus(0x40, "BOILER_CONTROL", true, true)
+            RuleStatus(0x40, "BOILER_CONTROL", true, true),
+            RuleStatus(0x80, "DEBUG_OVERRIDE", false, false)
         )
         verify { crcService.calculateCRC(any()) }
         verify { crcService.checkCrc(any()) }
@@ -72,7 +73,7 @@ internal class ReadRuleMasksFunctionTest {
         val result = victim.execute(ReadInputRegisterFunctionArgs(driverMock, 77, RegisterId.WATER_TANK_RULE_MASKS, 2)).block()!!
         val decoded = Json.decodeFromString<List<RuleStatus>>(result)
 
-        assertThat(decoded).hasSize(7)
+        assertThat(decoded).hasSize(8)
         assertThat(decoded).allMatch { it.isActive == false && it.isEnabled == false }
     }
 

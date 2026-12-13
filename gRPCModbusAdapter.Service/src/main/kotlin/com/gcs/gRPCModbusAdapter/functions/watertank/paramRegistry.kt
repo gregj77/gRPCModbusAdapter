@@ -37,6 +37,10 @@ object WaterTankParamRegistry {
         "systemTopSensorOffset" to ParamDef(RegisterId.SYSTEM_TOP_SENSOR_OFFSET, ParamWidth.INT16),
         "systemBottomSensorOffset" to ParamDef(RegisterId.SYSTEM_BOTTOM_SENSOR_OFFSET, ParamWidth.INT16),
         "systemLogLevel" to ParamDef(RegisterId.SYSTEM_LOG_LEVEL, ParamWidth.UINT8),
+        // DebugRule manual override (bit 7), applied only while the DEBUG_OVERRIDE
+        // rule owns the hardware: raw pot step 0..255 and relay state 0/1.
+        "debugPotStep" to ParamDef(RegisterId.DEBUG_POT_STEP, ParamWidth.UINT8),
+        "debugRelayState" to ParamDef(RegisterId.DEBUG_RELAY_STATE, ParamWidth.UINT8),
     )
 
     fun lookup(name: String): ParamDef =
