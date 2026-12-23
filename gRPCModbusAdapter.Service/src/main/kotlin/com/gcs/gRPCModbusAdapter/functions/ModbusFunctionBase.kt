@@ -14,6 +14,7 @@ import reactor.core.publisher.SignalType
 import reactor.core.scheduler.Scheduler
 import reactor.util.retry.Retry
 import reactor.util.retry.Retry.RetrySignal
+import java.net.SocketTimeoutException
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
@@ -77,7 +78,9 @@ abstract class ModbusFunctionBase<in TArgs : FunctionArgs, TResult : Any>(
 
     private fun extractOrThrow(id: Int, args: TArgs, response: ByteArray, readValue: AtomicReference<Any>): Mono<TResult> {
         logger.trace { "[$id] ${args.deviceId}.${args.registerId} response frame [${response.size} bytes]: ${response.toHexString()}" }
-        if (crcService.checkCrc(response)) {
+        // TCP transports (CrcFreeTransport) carry no CRC, so the check is skipped
+        // there; every serial frame is still CRC-validated.
+        if (!args.requiresCrcValidation || crcService.checkCrc(response)) {
 
             if (!args.responseDeviceMatchesRequest(response)) {
                 logger.warn { "[$id] deviceId ${args.deviceId} in response does not match requested deviceId ${response[0]} [${response.toHexString()}]" }
@@ -102,7 +105,7 @@ abstract class ModbusFunctionBase<in TArgs : FunctionArgs, TResult : Any>(
                 val retries = retrySignal.totalRetries()
                 val failure = retrySignal.failure()
 
-                if (retries < MAX_RETRIES && (failure is CheckError || failure is SerialPortTimeoutException)) {
+                if (retries < MAX_RETRIES && (failure is CheckError || failure is SerialPortTimeoutException || failure is SocketTimeoutException)) {
                     val delay = retryDelayMillis(retries)
                     logger.debug { "[$id] transient '${failure.message}' - retrying (attempt ${retries + 2} of ${MAX_RETRIES + 1}) in ${delay} ms" }
                     Mono.delay(Duration.ofMillis(delay)).thenReturn(retrySignal)

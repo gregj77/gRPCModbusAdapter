@@ -1,5 +1,6 @@
 package com.gcs.gRPCModbusAdapter.functions.args
 
+import com.gcs.gRPCModbusAdapter.serialPort.FakeCrcFreeDriver
 import com.gcs.gRPCModbusAdapter.serialPort.SerialPortDriver
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
@@ -35,6 +36,18 @@ internal class FunctionArgsTest {
         assertThat(result.distinct()).hasSize(1).containsExactly(0x99.toByte())
     }
 
+    @Test
+    fun `crc validation is required for a plain serial driver`() {
+        val victim = DummyArgs(8) { }
+        assertThat(victim.requiresCrcValidation).isTrue
+    }
+
+    @Test
+    fun `crc validation is skipped for a crc-free transport`() {
+        val victim = DummyArgs(8, FakeCrcFreeDriver()) { }
+        assertThat(victim.requiresCrcValidation).isFalse
+    }
+
     companion object {
         @JvmStatic
         fun messageFieldUpdates() = listOf(
@@ -47,7 +60,7 @@ internal class FunctionArgsTest {
 
 }
 
-class DummyArgs(msgSize: Int, val testCallback: (ByteArray) -> Unit) : FunctionArgs(mockk<SerialPortDriver>(), 1, RegisterId.TOTAL_POWER, msgSize) {
+class DummyArgs(msgSize: Int, dummyDriver: SerialPortDriver? = null, val testCallback: (ByteArray) -> Unit) : FunctionArgs(dummyDriver ?: mockk<SerialPortDriver>(), 1, RegisterId.TOTAL_POWER, msgSize) {
     override fun onFormatMessage(request: ByteArray) {
         testCallback(request)
     }

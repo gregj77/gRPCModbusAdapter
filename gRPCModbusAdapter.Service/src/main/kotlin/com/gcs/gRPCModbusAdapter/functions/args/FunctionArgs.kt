@@ -1,5 +1,6 @@
 package com.gcs.gRPCModbusAdapter.functions.args
 
+import com.gcs.gRPCModbusAdapter.serialPort.CrcFreeTransport
 import com.gcs.gRPCModbusAdapter.serialPort.SerialPortDriver
 
 abstract class FunctionArgs(val driver: SerialPortDriver, val deviceId: Byte, val registerId: RegisterId, private val requestMessageSize: Int) {
@@ -28,6 +29,13 @@ abstract class FunctionArgs(val driver: SerialPortDriver, val deviceId: Byte, va
         require(request[4] != 0xff.toByte()) { "Request data size high-byte not configured! "}
         require(request[5] != 0xff.toByte()) { "Request data size low-byte not configured! "}
     }
+
+    /**
+     * True when the response must pass the RTU CRC check. False for transports that
+     * already guarantee integrity (see [CrcFreeTransport]), so a Modbus TCP response -
+     * which carries no CRC - is not rejected by the check.
+     */
+    val requiresCrcValidation: Boolean get() = driver !is CrcFreeTransport
 
     protected abstract fun onFormatMessage(request: ByteArray)
 

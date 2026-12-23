@@ -1,0 +1,22 @@
+# Water tank over Modbus TCP - talks to the ESP32's own Modbus TCP server (port 502)
+# instead of an RS485 serial port.
+#
+# Activate with:  java -jar ... --spring.profiles.active=watertank-tcp
+#
+# The device id (77) is only echoed on the wire; the ESP32 serves one register map
+# regardless of the unit id, but keeping 77 makes the frames match the RTU docs.
+tcp-devices:
+  entries:
+    - name: WaterTank
+      id: 77
+      # IP of the ESP32 on your LAN (or its mDNS name, e.g. watertank.local).
+      host: 192.168.0.182
+      port: 502
+      deviceFunctions: [WATER_TANK_STATUS, WATER_TANK_RULE_MASKS, WATER_TANK_RULE_STATE, WATER_TANK_MIN_TEMP_CFG, WATER_TANK_HIGH_PROD_CFG, WATER_TANK_HOT_WATER_BOOST_CFG, WATER_TANK_LOW_TEMP_BOOST_CFG, WATER_TANK_DISPLAY_CFG, WATER_TANK_BOILER_CFG, WATER_TANK_SYSTEM_CFG]
+      deviceCommands: [UPDATE_WATER_TANK_RULES, TRIGGER_WATER_TANK_RULES, CANCEL_WATER_TANK_RULES, NOTIFY_WATER_TANK_WITH_ENERGY_BALANCE, WRITE_WATER_TANK_CFG, RESET_WATER_TANK_CFG]
+
+# No serial devices in this profile.
+ports:
+  entries: []
+devices:
+  entries: []

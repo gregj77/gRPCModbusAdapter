@@ -12,6 +12,8 @@ ports:
   entries: []
 devices:
   entries: []
+tcp-devices:
+  entries: []
 
 logging:
   config: classpath:logback-spring.xml

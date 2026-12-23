@@ -304,7 +304,8 @@ device is failing.
 ## Configuring devices
 
 All configuration is Spring Boot `@ConfigurationProperties` bound from YAML:
-`ports.entries` (serial lines) and `devices.entries` (Modbus slaves). Bindings and
+`ports.entries` (serial lines), `devices.entries` (serial Modbus slaves) and
+`tcp-devices.entries` (Modbus TCP slaves). Bindings and
 validation live in
 [`config/SerialPortConfig.kt`](gRPCModbusAdapter.Service/src/main/kotlin/com/gcs/gRPCModbusAdapter/config/SerialPortConfig.kt).
 
@@ -340,12 +341,43 @@ Field rules (enforced at startup — an invalid config fails fast with a
 * A gRPC read for a function the device does not declare is rejected with
   *"Function X is not supported by Y"*; likewise for commands.
 
+### Modbus TCP devices
+
+The water-tank ESP32 also serves the same register map as a **Modbus TCP** server (port
+502), so a device can be reached over the network instead of an RS485 line. TCP devices
+live under a separate `tcp-devices.entries` key — same shape as `devices`, but the
+endpoint is a `host`/`port` pair and no serial `ports` entry is involved:
+
+```yaml
+tcp-devices:
+  entries:
+    - name: WaterTank            # unique; this is the gRPC deviceName
+      id: 77                     # echoed on the wire (>= 1, unique)
+      host: 192.168.0.42         # the ESP32's IP (or an mDNS name such as watertank.local)
+      port: 502                  # optional, default 502
+      connectTimeoutMillis: 2000     # optional, default 2000
+      responseWaitTimeMillis: 2000   # optional, default 2000
+      deviceFunctions: [ ... ]   # same values as a serial device
+      deviceCommands: [ ... ]    # same values as a serial device
+```
+
+A TCP device is served by [`TcpModbusDriver`](gRPCModbusAdapter.Service/src/main/kotlin/com/gcs/gRPCModbusAdapter/serialPort/TcpModbusDriver.kt),
+which implements the very same [`SerialPortDriver`](gRPCModbusAdapter.Service/src/main/kotlin/com/gcs/gRPCModbusAdapter/serialPort/SerialPortDriver.kt)
+contract the device/function layer already speaks: it takes the Modbus **RTU** frame the
+functions build, drops the slave address + CRC, wraps the PDU in a Modbus TCP MBAP header
+and sends it over a persistent socket, then reshapes the reply back into an RTU frame. The
+CRC is not verified for TCP (the transport already checksums the frame), which the code
+marks with the `CrcFreeTransport` marker interface. Both `DeviceFunction` and
+`DeviceCommand` values, the gRPC surface and the JSON payloads are **identical** to a
+serial device — only the transport differs.
+
 ### Profiles
 
 | Profile | File | Purpose |
 | :--- | :--- | :--- |
 | *(default)* | `application.yaml` | empty `ports`/`devices`; only actuator config. |
 | `watertank` | `application-watertank.yaml` | the ESP32 water-tank controller on `COM3`. |
+| `watertank-tcp` | `application-watertank-tcp.yaml` | the same water tank over **Modbus TCP** (`tcp-devices`, host/port instead of `COM3`). |
 | `debug` | `application-debug.yaml` | serial port `COM3` + the `WaterTank` device. |
 | `mock` | `application-mock.yaml` | `test-devices.entries` — in-memory devices (`MainMeter` producing energy values), no hardware. |
 
