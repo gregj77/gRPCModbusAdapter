@@ -32,6 +32,43 @@ data class Ports(val entries: List<SerialPortConfig>)
 @Validated
 @ConfigurationProperties(prefix = "devices")
 data class Devices(val entries: List<DeviceConfig>)
+
+/**
+ * Modbus TCP devices. A TCP device owns its endpoint (host/port) directly instead of
+ * naming a serial port, and is served by a [com.gcs.gRPCModbusAdapter.serialPort.TcpModbusDriver]
+ * that speaks the very same register map as the RTU device.
+ */
+@Validated
+@ConfigurationProperties(prefix = "tcp-devices")
+data class TcpDevices(val entries: List<TcpDeviceConfig>)
+
+@Validated
+data class TcpDeviceConfig(
+    @Min(1)
+    val id: Byte,
+
+    @NotEmpty
+    val name: String,
+
+    @NotEmpty
+    val host: String,
+
+    @DefaultValue("502")
+    val port: Int,
+
+    @DefaultValue("2000")
+    val connectTimeoutMillis: Int,
+
+    @DefaultValue("2000")
+    val responseWaitTimeMillis: Int,
+
+    @NotEmpty
+    @Min(1)
+    val deviceFunctions: Set<DeviceFunction>,
+
+    val deviceCommands: Set<DeviceCommand>
+)
+
 @Validated
 data class SerialPortConfig (
     @NotEmpty

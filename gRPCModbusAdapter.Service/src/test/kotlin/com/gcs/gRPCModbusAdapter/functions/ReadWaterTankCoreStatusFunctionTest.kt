@@ -6,6 +6,7 @@ import com.gcs.gRPCModbusAdapter.functions.utils.MessageCRCServiceImpl
 import com.gcs.gRPCModbusAdapter.functions.utils.NOPCommunicationLogger
 import com.gcs.gRPCModbusAdapter.functions.watertank.TempStatus
 import com.gcs.gRPCModbusAdapter.functions.watertank.WaterTankCoreStatus
+import com.gcs.gRPCModbusAdapter.serialPort.FakeCrcFreeDriver
 import com.gcs.gRPCModbusAdapter.serialPort.SerialPortDriver
 import io.mockk.confirmVerified
 import io.mockk.every
@@ -91,6 +92,26 @@ internal class ReadWaterTankCoreStatusFunctionTest {
         verify { crcService.checkCrc(any()) }
         verify { driverMock.communicateAsync(any()) }
         confirmVerified(crcService, driverMock)
+    }
+
+    @Test
+    fun `response from a crc-free transport is accepted without a crc check`() {
+        // A CrcFreeTransport (Modbus TCP) response carries no CRC; the CRC check must not
+        // even be consulted, so a crcService that would fail the check must not matter.
+        val driver = FakeCrcFreeDriver(coreResponse().toList())
+        val crcService = mockk<MessageCRCServiceImpl>(relaxed = true)
+        every { crcService.checkCrc(any()) } returns false
+        val victim = ReadWaterTankCoreStatusFunction(crcService, Schedulers.parallel())
+        victim.payloadLogger = NOPCommunicationLogger()
+
+        val result = victim.execute(ReadInputRegisterFunctionArgs(driver, 77, RegisterId.WATER_TANK_AGGREGATED_STATUS, 6)).block()!!
+        val decoded = Json.decodeFromString<WaterTankCoreStatus>(result)
+
+        assertThat(decoded.top.temperature).isEqualTo(21.3)
+        assertThat(decoded.heatPump.relayOn).isTrue
+
+        verify { crcService.calculateCRC(any()) }
+        verify(exactly = 0) { crcService.checkCrc(any()) }
     }
 
     /**
